@@ -21,7 +21,7 @@ E4  benchmarks: FT sweep, time-of-day FT (tuned), RF gain sweep, max-pressure,
     Webster-adaptive, AC, AIF at demand x1.0/1.2/1.4 (x 10 seeds), plus the
     oracle-free forecast for AC and AIF
 E5  AIF ablation: smoothness weight kappa x {full EFE, point estimate} x 5 seeds
-B1  long horizon (300 days), BL and CG x 3 seeds
+B1  long horizon (180 days), BL and CG x 3 seeds
 """
 
 from __future__ import annotations
@@ -155,7 +155,7 @@ def e5(S):
 
 
 def b1(S):
-    days = 30 if S.quick else 300
+    days = 30 if S.quick else 180
     return [("B1", s, S.cfg(info=INFO[s], days=days, seed=sd))
             for s in ["BL", "CG"] for sd in (S.s5[:2] if S.quick else SEEDS5[:3])]
 

@@ -35,3 +35,4 @@ outputs/
 # Revision experiment caches (large; summary CSVs are committed)
 revision/results/runs/
 revision/results/jax_cache/
+revision/results/*_quick.*

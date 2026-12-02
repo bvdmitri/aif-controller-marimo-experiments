@@ -63,12 +63,12 @@ def fig_info():
         m, c = tab.loc[s, "rel"] * 100, tab.loc[s, "rel_ci"] * 100
         a.errorbar(i + 0.25, m, yerr=c, fmt="o", ms=4, color=SET_COL[s], capsize=2, lw=1)
         a.annotate(f"{int(tab.loc[s, 'n_lower'])}/{int(tab.loc[s, 'n'])}",
-                   (i, 1.0), xycoords=("data", "axes fraction"), ha="center", va="top",
-                   fontsize=6, color="#444444")
+                   (i + 0.1, 1.01), xycoords=("data", "axes fraction"), ha="center",
+                   va="bottom", fontsize=6, color="#444444")
     _zero(a)
     a.set_xticks(range(len(order)), order)
     a.set_ylabel(r"$\Delta$ system cost vs BL (%)")
-    a.set_title("(a) information setting, 10 seeds", loc="left")
+    a.set_title("(a) information setting, 10 seeds", loc="left", pad=11)
 
     e2 = A.e2_table()
     for st in ("CG", "SN"):
@@ -83,8 +83,8 @@ def fig_info():
     b.set_xticks([500, 1000, 2000, 4000], ["500", "1000", "2000", "4000"])
     b.minorticks_off()
     b.set_xlabel("number of travellers")
-    b.set_title("(b) population size, 5 seeds", loc="left")
-    b.legend(fontsize=6, frameon=False, loc="best")
+    b.set_title("(b) population size, 5 seeds", loc="left", pad=11)
+    b.legend(fontsize=6, frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.24))
     fig.tight_layout()
     _save(fig, "fig_info")
 
@@ -134,7 +134,7 @@ def fig_disruption():
     ax.set_xlabel("day")
     ax.set_ylabel("system cost (k veh-min)")
     ax.set_title("(d) roadworks: daily system cost, mean of 5 seeds", loc="left", fontsize=7)
-    ax.legend(fontsize=6, frameon=False, ncol=4, loc="upper right")
+    ax.legend(fontsize=6, frameon=False, ncol=4, loc="lower right", bbox_to_anchor=(1.0, 1.0))
     _save(fig, "fig_disruption")
 
 
@@ -146,7 +146,7 @@ def fig_ft():
     cols = {1.0: "#000000", 1.2: "#0072B2", 1.4: "#D55E00"}
     for dm, d in ft.groupby("demand"):
         ax.plot(d.phi2, d.SC / 1e3, "s-", ms=2.5, lw=1, color=cols[dm],
-                label=f"FT, demand x{dm:g}")
+                label=f"FT, demand ×{dm:.1f}")
         e4 = A.e4_table(dm).set_index("controller")
         for c, ls in (("TOD", "--"), ("AIF", ":")):
             if c in e4.index:
@@ -155,7 +155,7 @@ def fig_ft():
     ax.text(0.455, 0.98, "paper FT", transform=ax.get_xaxis_transform(), fontsize=6,
             va="top")
     ax.set_yscale("log")
-    ax.set_xlabel(r"fixed A--B green split $\phi_2$")
+    ax.set_xlabel(r"fixed A–B green split $\phi_2$")
     ax.set_ylabel("system cost (k veh-min)")
     h, lab = ax.get_legend_handles_labels()
     h += [plt.Line2D([], [], color="k", ls="--", lw=0.9), plt.Line2D([], [], color="k", ls=":", lw=0.9)]
@@ -171,19 +171,22 @@ def fig_bench():
     for ax, dm in zip(axes, [1.0, 1.2, 1.4]):
         t = A.e4_table(dm).set_index("controller")
         for c in A.E4_CTRLS:
-            if c not in t.index:
+            if c not in t.index or c == "FT-paper":
                 continue
             col, mk, filled = CTRL_STYLE[c]
             r = t.loc[c]
             ax.errorbar(r.dphi, r.SC / 1e3, xerr=r.dphi_ci, yerr=r.SC_ci / 1e3, fmt=mk,
                         ms=6 if c == "AIF" else 4, color=col, mfc=col if filled else "white",
                         capsize=1.5, lw=0.8, label=CTRL_NAME[c])
-        ax.set_yscale("log")
-        ax.set_title(f"demand x{dm:g}", loc="left")
+        ax.set_xscale("symlog", linthresh=1.0)
+        ax.set_xticks([0, 0.5, 1, 2, 5, 10], ["0", "0.5", "1", "2", "5", "10"])
+        ax.minorticks_off()
+        ax.set_xlim(-0.1, 20)
+        ax.set_title(f"demand ×{dm:.1f}", loc="left")
         ax.set_xlabel(r"$\sum_t|\Delta\phi_2|$ per day")
     axes[0].set_ylabel("system cost (k veh-min)")
     h, lab = axes[0].get_legend_handles_labels()
-    fig.legend(h, lab, fontsize=6, frameon=False, ncol=5, loc="lower center",
+    fig.legend(h, lab, fontsize=6, frameon=False, ncol=4, loc="lower center",
                bbox_to_anchor=(0.5, 1.0))
     fig.tight_layout()
     _save(fig, "fig_bench")
@@ -192,31 +195,32 @@ def fig_bench():
 # ---------------------------------------------------------------- Figure 5
 def fig_ablation():
     w = text_w()
-    fig, ax = plt.subplots(figsize=(0.62 * w, 0.4 * w))
+    fig, (a, b) = plt.subplots(1, 2, figsize=(w, 0.34 * w))
     t = A.e5_table()
-    for v, col, mk, name in (("AIF", "#009E73", "o", "full EFE (uncertainty)"),
+    for v, col, mk, name in (("AIF", "#009E73", "o", "full EFE (with uncertainty)"),
                              ("PE", "#666666", "s", "point estimate (no uncertainty)")):
         d = t[(t.variant == v) & t.kappa.notna()].sort_values("kappa")
-        ax.errorbar(d.dphi, d.SC / 1e3, xerr=d.dphi_ci, yerr=d.SC_ci / 1e3, fmt=mk + "-",
-                    ms=3.5, color=col, capsize=1.5, lw=1, label=name)
-        for _, r in d.iterrows():
-            ax.annotate(f"{r.kappa:g}", (r.dphi, r.SC / 1e3), textcoords="offset points",
-                        xytext=(3, 3), fontsize=5.5, color=col)
-    lam = t[(t.variant == "AIF") & (t.param == "lambda=0")]
-    if not lam.empty:
-        ax.plot(lam.dphi, lam.SC / 1e3, "*", ms=7, color="#D55E00",
-                label=r"full EFE, no epistemic term ($\lambda_c=0$)")
-    for prm, mk, lab in (("omega=0", "X", r"full EFE, no balance term ($\omega=0$)"),):
-        om = t[(t.variant == "AIF") & (t.param == prm)]
-        if not om.empty:
-            ax.plot(om.dphi, om.SC / 1e3, mk, ms=5, color="#0072B2", label=lab)
-    ac = A.rows("E4d", "AC|x1.0")
-    if not ac.empty:
-        ax.errorbar(*[agg(ac.dphi)[0]], agg(ac.SC)[0] / 1e3, fmt="D", ms=3.5, color="#E69F00",
-                    label="AC (paper benchmark)")
-    ax.set_xlabel(r"$\sum_t|\Delta\phi_2|$ per day (labels: $\kappa$)")
-    ax.set_ylabel("system cost (k veh-min)")
-    ax.legend(fontsize=6, frameon=False, loc="best")
+        for ax, y, ci, sc in ((a, d.SC, d.SC_ci, 1e3), (b, d.dphi, d.dphi_ci, 1.0)):
+            ax.plot(d.kappa, y / sc, mk + "-", ms=3, color=col, lw=1, label=name)
+            ax.fill_between(d.kappa, (y - ci) / sc, (y + ci) / sc, color=col, alpha=0.15, lw=0)
+    for prm, mk, col, lab in (("lambda=0", "*", "#D55E00", r"full EFE, $\lambda_c=0$"),
+                              ("omega=0", "X", "#0072B2", r"full EFE, $\omega=0$")):
+        r = t[(t.variant == "AIF") & (t.param == prm)]
+        if not r.empty:
+            a.plot([1.0], r.SC / 1e3, mk, ms=6, color=col, label=lab, ls="none")
+            b.plot([1.0], r.dphi, mk, ms=6, color=col, ls="none")
+    for ax in (a, b):
+        ax.set_xscale("symlog", linthresh=0.25)
+        ax.set_xticks([0, 0.25, 1, 4, 32, 128, 512], ["0", "0.25", "1", "4", "32", "128", "512"])
+        ax.minorticks_off()
+        ax.axvline(1.0, color="#999999", lw=0.6, ls=":")
+        ax.set_xlabel(r"smoothness weight $\kappa$ (paper: 1)")
+    a.set_ylabel("system cost (k veh-min)")
+    b.set_ylabel(r"$\sum_t|\Delta\phi_2|$ per day")
+    a.set_title("(a) efficiency", loc="left")
+    b.set_title("(b) control activity", loc="left")
+    a.legend(fontsize=6, frameon=False, loc="center right")
+    fig.tight_layout()
     _save(fig, "fig_ablation")
 
 

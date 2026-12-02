@@ -48,6 +48,8 @@ _GREEK = {r"\alpha": "α", r"\beta": "β", r"\gamma": "γ", r"\phi": "φ", r"\ka
 
 def latex_to_plain(s: str) -> str:
     s = _norm(s)
+    s = s.replace("\\item", "•").replace("\\experimentsurl", "[dashboard URL]")
+    s = s.replace("\\githuburl", "[repository URL]")
     s = re.sub(r"\\(?:citep|citet|cite)\{[^}]*\}", "[cite]", s)
     s = re.sub(r"(?:Section|Table|Figure|Eq\.)~\\(?:ref|eqref)\{([^}]*)\}",
                lambda m: m.group(0).split("~")[0] + " [ref]", s)
@@ -135,6 +137,7 @@ def build_numbers() -> None:
         n[f"e1_{k}_min"] = mag(r.abs().min())
         n[f"e1_{k}_max"] = mag(r.abs().max())
         n[f"e1_{k}_nlower"] = f"{int(t.loc[s, 'n_lower'])}"
+        n[f"e1_{k}_nhigher"] = f"{int(t.loc['BL', 'n'] - t.loc[s, 'n_lower'])}"
     n["e1_nseeds"] = f"{int(t.loc['BL', 'n'])}"
     e2 = A.e2_table()
     for s, k in (("CG", "cg"), ("SN", "sn")):
@@ -145,6 +148,7 @@ def build_numbers() -> None:
         for s in ("CG", "SN", "RT"):
             n[f"e3_{sc}_{s.lower()}_event"] = mag(e3.loc[(sc, s, "event"), "rel"], 0)
     n["e3_roadworks_rt_after"] = mag(e3.loc[("roadworks", "RT", "after"), "rel"], 0)
+    n["e3_incident_rt_next"] = mag(e3.loc[("incident", "RT", "next"), "rel"], 0)
     n["e3_none_sn"] = mag(e3.loc[("none", "SN", "other"), "rel"], 0)
     m = A.summary()
     m = m[m.exp == "E1"].groupby(["label", "seed"])[["share_alpha", "SC"]].mean()
@@ -156,6 +160,10 @@ def build_numbers() -> None:
             if c in e4.index:
                 n[f"e4_{tag}_{c.lower().replace('-', '')}"] = mag(e4.loc[c, "rel_vs_aif"], 0)
         n[f"e4_{tag}_aif_sd_vs_ac"] = mag(e4.loc["AIF", "SC_sd"] / e4.loc["AC", "SC_sd"] - 1, 0)
+    e4 = A.e4_table(1.0).set_index("controller")
+    for k, col in (("cost", "SC"), ("sd", "SC_sd"), ("pq", "peak_queue"), ("dphi", "dphi")):
+        n[f"aifac_{k}"] = f"{100 * (1 - e4.loc['AIF', col] / e4.loc['AC', col]):.0f}"
+    n["aifac_cost"] = f"{100 * (1 - e4.loc['AIF', 'SC'] / e4.loc['AC', 'SC']):.1f}"
     ch = A.chosen()
     n["ft_best_10"] = f"{ch['1.0']['FT']:.2f}"
     n["tod_10"] = ", ".join(f"{x:.2f}" for x in ch["1.0"]["TOD"])
@@ -164,14 +172,22 @@ def build_numbers() -> None:
     n["e4e_ac"] = mag(e4e.loc["AC", "rel"])
     e5 = A.e5_table().set_index(["variant", "param"])
     n["e5_pe_vs_aif"] = mag(e5.loc[("PE", "k=1"), "SC"] / e5.loc[("AIF", "k=1"), "SC"] - 1)
+    p5 = A._paired_col("E5", "PE|k=1", "AIF|k=1")
+    n["e5_pe_nlower"] = f"{p5['n_lower']}/{p5['n']}"
     n["e5_aif_dphi"] = f"{e5.loc[('AIF', 'k=1'), 'dphi']:.2f}"
     n["e5_pe_dphi"] = f"{e5.loc[('PE', 'k=1'), 'dphi']:.2f}"
     n["e5_pe0_dphi"] = f"{e5.loc[('PE', 'k=0'), 'dphi']:.2f}"
     n["e5_aif0_dphi"] = f"{e5.loc[('AIF', 'k=0'), 'dphi']:.2f}"
     if ("AIF", "omega=0") in e5.index:
         n["e5_omega0_vs_aif"] = mag(e5.loc[("AIF", "omega=0"), "SC"] / e5.loc[("AIF", "k=1"), "SC"] - 1)
+    st = A.stability_stats()
+    n["stab_n"] = f"{len(st)}"
+    n["stab_trend_med"] = f"{100 * st.trend30.abs().median():.1f}"
+    n["stab_trend_max"] = f"{100 * st.trend30.abs().max():.1f}"
+    n["stab_cv_med"] = f"{100 * st.cv.median():.0f}"
     b1 = A.b1_table().groupby("setting").mean(numeric_only=True)
     n["b1_maxslope"] = f"{b1.slope_last100_per_100d.abs().max() / b1.mean_last100.mean() * 100:.1f}"
+    n["n_runs"] = f"{A.summary().key.nunique()}"
     NUMS.clear()
     NUMS.update(n)
     GEN.mkdir(parents=True, exist_ok=True)
@@ -212,11 +228,19 @@ def build_tables() -> None:
     out = []
     # E0 reproduction
     e0 = A.e0_check()
-    rows = [[r.table, r.row, r.metric, _f(r.paper, 3 if r.paper < 1 else 1),
-             _f(r.rerun, 3 if r.paper < 1 else 1), _f(r.rel_err, 1, pct=True, sign=True)]
-            for r in e0.itertuples()]
-    out.append(typ_table("t_e0", ["Table", "Row", "Metric", "Paper", "Re-run", "Δ"], rows,
-                         "left, left, left, right, right, right"))
+    rows, hl = [], set()
+    t3_ok = bool((e0[e0.table == "T3"].rel_err.abs() <= 0.005).all())
+    out.append(f"#let e0_t3_ok = {'true' if t3_ok else 'false'}\n")
+    for i, r in enumerate(e0[e0.table == "T5"].itertuples()):
+        nd = 3 if r.paper < 1 else 1
+        bad = abs(r.rel_err) > 0.005 if np.isfinite(r.rel_err) else False
+        if bad:
+            hl.add(i)
+        rows.append([r.row, r.metric, _f(r.paper, nd), _f(r.rerun, nd),
+                     _f(r.rerun_all90, nd), _f(r.rel_err, 1, pct=True, sign=True)])
+    out.append(typ_table("t_e0", ["Row", "Metric", "Paper", "Re-run, last 30 d",
+                                  "Re-run, all 90 d", "Δ (last 30 d)"], rows,
+                         "left, left, right, right, right, right", hl))
     bad = e0[e0.rel_err.abs() > 0.005]
     out.append(f"#let e0_n_bad = {len(bad)}\n")
 
@@ -299,6 +323,7 @@ def build_tables() -> None:
 
     # E5
     t = A.e5_table()
+    t = t[t.kappa.isna() | t.kappa.isin([0.0, 1.0, 8.0, 128.0, 512.0])]
     rows = []
     for r in t.itertuples():
         v = {"AIF": "full EFE", "PE": "point estimate"}[r.variant]
@@ -315,8 +340,8 @@ def build_tables() -> None:
     rows = [[s, _f(r.mean_60_89 / 1e3, 1), _f(r.mean_last100 / 1e3, 1),
              _f(r.slope_last100_per_100d / 1e3, 2, sign=True), _f(r.max_dev_last100, 0, True)]
             for s, r in g.iterrows()]
-    out.append(typ_table("t_b1", ["Setting", "Cost days 60–89 (k)", "Cost days 200–299 (k)",
-                                  "Trend days 200–299 (k per 100 d)", "Max daily deviation"],
+    out.append(typ_table("t_b1", ["Setting", "Cost days 60–89 (k)", "Cost days 90–179 (k)",
+                                  "Trend days 90–179 (k per 100 d)", "Max daily deviation"],
                          rows, "left, right, right, right, right"))
     GEN.mkdir(parents=True, exist_ok=True)
     (GEN / "tables.typ").write_text("".join(out))

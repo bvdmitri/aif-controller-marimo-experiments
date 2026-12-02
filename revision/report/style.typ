@@ -52,7 +52,7 @@
 
 #let show-change(id) = {
   let c = changes.at(id)
-  block(breakable: true, above: 0.6em, below: 0.8em, width: 100%)[
+  block(breakable: false, above: 0.6em, below: 0.8em, width: 100%)[
     #text(font: "Helvetica Neue", size: 7.5pt, fill: luma(90))[#id #h(0.5em) #c.where]
     #v(-0.3em)
     #grid(columns: (1fr, 12pt, 1fr), gutter: 3pt,

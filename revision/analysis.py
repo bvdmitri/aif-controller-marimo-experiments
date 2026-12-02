@@ -85,10 +85,16 @@ def e0_check() -> pd.DataFrame:
     for c, ref in PAPER_T5.items():
         r = rows("E4d", f"{c}|x1.0")
         r = r[r.seed == 42].iloc[0]
+        d = daily(r.key)
+        alld = {"SC": float(d.SC.mean()), "SC_sd": float(d.SC.std()),
+                "peak_queue": float(d.peak_queue.mean()), "peak_L6": float(d.peak_L6.mean()),
+                "dphi": float(d.dphi.mean())}
         for k, v in ref.items():
-            out.append({"table": "T5", "row": c, "metric": k, "paper": v, "rerun": float(r[k])})
+            out.append({"table": "T5", "row": c, "metric": k, "paper": v, "rerun": float(r[k]),
+                        "rerun_all90": alld[k]})
     df = pd.DataFrame(out)
     df["rel_err"] = (df.rerun - df.paper) / df.paper.replace(0, np.nan)
+    df["rel_err_all90"] = (df.rerun_all90 - df.paper) / df.paper.replace(0, np.nan)
     return df
 
 
@@ -271,7 +277,9 @@ def e5_table() -> pd.DataFrame:
         if p.startswith("k="):
             row["kappa"] = float(p[2:])
         out.append(row)
-    return pd.DataFrame(out).sort_values(["variant", "param"])
+    df = pd.DataFrame(out)
+    df["_k"] = df.get("kappa", pd.Series(np.nan, index=df.index)).fillna(1e9)
+    return df.sort_values(["variant", "_k", "param"]).drop(columns="_k")
 
 
 # ------------------------------------------------------------------- B1
@@ -281,8 +289,7 @@ def b1_table() -> pd.DataFrame:
     out = []
     for _, r in e.iterrows():
         d = daily(r.key).SC
-        n = len(d)
-        last = d.iloc[n - 100:]
+        last = d.loc[90:] if len(d) > 100 else d.iloc[len(d) // 2:]  # beyond day 90
         out.append({
             "setting": r.label, "seed": r.seed,
             "mean_60_89": float(d.loc[60:89].mean()),
@@ -303,3 +310,20 @@ def b1_series() -> pd.DataFrame:
         d["setting"], d["seed"] = r.label, r.seed
         frames.append(d)
     return pd.concat(frames)
+
+
+# ------------------------------------------------------------- stability
+def stability_stats() -> pd.DataFrame:
+    """Linear trend (per 30 days, relative) and coefficient of variation of the
+    daily cost over days 30-89, for every AIF-controlled run of E1, E2, E4d."""
+    s = summary()
+    sel = s[s.exp.isin(["E1", "E2"]) | ((s.exp == "E4d") & s.label.str.startswith("AIF"))]
+    out = []
+    for _, r in sel.iterrows():
+        sc = daily(r.key).SC.loc[30:89]
+        if len(sc) < 10:
+            continue
+        slope = np.polyfit(sc.index.values, sc.values, 1)[0] * 30 / sc.mean()
+        out.append({"exp": r.exp, "label": r.label, "seed": r.seed,
+                    "trend30": float(slope), "cv": float(sc.std() / sc.mean())})
+    return pd.DataFrame(out)
