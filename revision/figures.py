@@ -239,13 +239,96 @@ def fig_long():
     _save(fig, "fig_long")
 
 
+# ---------------------------------------------------------- summary figures
+INFO_NAME = {"CG": "historical queue information (previous day)",
+             "SN": "signal allocation (previous day)",
+             "RT": "real-time queue information"}
+
+
+def fig_s_information():
+    """Headline figure: what each kind of information does, by situation."""
+    w = text_w()
+    fig, ax = plt.subplots(figsize=(0.78 * w, 0.36 * w))
+    e1 = A.e1_table().set_index("setting")
+    e3 = A.e3_table().set_index(["scenario", "setting", "group"])
+    groups = [("Recurrent congestion\n(normal days)", lambda s: (e1.loc[s, "rel"], e1.loc[s, "rel_ci"])),
+              ("Incident\n(disrupted day)", lambda s: tuple(e3.loc[("incident", s, "event"), ["rel", "rel_ci"]])),
+              ("Signal fault\n(disrupted day)", lambda s: tuple(e3.loc[("glitch", s, "event"), ["rel", "rel_ci"]]))]
+    width = 0.25
+    for j, s in enumerate(["CG", "SN", "RT"]):
+        xs, ys, cs = [], [], []
+        for i, (_, f) in enumerate(groups):
+            m, c = f(s)
+            xs.append(i + (j - 1) * width)
+            ys.append(100 * m)
+            cs.append(100 * c)
+        ax.bar(xs, ys, width * 0.92, yerr=cs, color=SET_COL[s], capsize=2,
+               error_kw={"lw": 0.8}, label=INFO_NAME[s])
+    _zero(ax)
+    ax.set_xticks(range(len(groups)), [g for g, _ in groups])
+    ax.set_ylabel("change in system cost (%)\nrelative to no extra information")
+    ax.legend(fontsize=6.5, frameon=False, loc="lower left")
+    _save(fig, "fig_s_information")
+
+
+def fig_s_benchmark():
+    """Headline figure: cost relative to AIF, normal vs changed conditions."""
+    w = text_w()
+    fig, (a, b) = plt.subplots(1, 2, figsize=(w, 0.34 * w),
+                               gridspec_kw={"width_ratios": [1, 1.25]})
+    t = A.e4_real_table(1.0).set_index("controller")
+    order = ["FT", "TOD", "RF", "WA", "MP", "AC"]
+    names = {"FT": "fixed plan,\ntuned*", "TOD": "time-of-day\nplan, tuned*",
+             "RF": "reactive,\ntuned", "WA": "Webster-\nadaptive", "MP": "max-\npressure",
+             "AC": "anticipatory"}
+    ys = np.arange(len(order))[::-1]
+    for y, c in zip(ys, order):
+        col, _, _ = CTRL_STYLE[c]
+        m, ci = 100 * t.loc[c, "rel_vs_aif"], 100 * t.loc[c, "rel_vs_aif_ci"]
+        a.barh(y, m, 0.65, xerr=ci, color=col, alpha=0.45 if c in ("FT", "TOD") else 0.9,
+               hatch="///" if c in ("FT", "TOD") else None, error_kw={"lw": 0.8}, capsize=2)
+        a.text(m + (ci + 1.5 if m >= 0 else -ci - 1.5), y, f"{m:+.0f}%".replace("-", "−"),
+               va="center", ha="left" if m >= 0 else "right", fontsize=6.5)
+    a.axvline(0, color="#009E73", lw=1.5)
+    a.text(1.0, -0.75, "AIF", color="#009E73", fontsize=7, fontweight="bold", va="center")
+    a.set_ylim(-1.1, len(order) - 0.4)
+    a.set_yticks(ys, [names[c] for c in order], fontsize=6.5)
+    a.set_xlim(-30, 78)
+    a.set_xlabel("system cost relative to AIF (%)")
+    a.set_title("(a) normal conditions, 10 seeds", loc="left")
+
+    e6 = A.e6_table()
+    e6 = e6[e6.period == "during"].set_index(["scenario", "controller"])
+    scen = [("none", "unchanged"), ("bypass_maintenance", "bypass\nmaintenance"),
+            ("cd_demand_drop", "C–D demand\n−50%")]
+    ctrls = ["FT", "TOD", "AC"]
+    lab = {"FT": "fixed plan, tuned*", "TOD": "time-of-day plan, tuned*", "AC": "anticipatory"}
+    width = 0.26
+    for j, c in enumerate(ctrls):
+        col, _, _ = CTRL_STYLE[c]
+        xs = np.arange(len(scen)) + (j - 1) * width
+        ms = [100 * e6.loc[(sc, c), "rel_vs_aif"] for sc, _ in scen]
+        cs = [100 * e6.loc[(sc, c), "rel_vs_aif_ci"] for sc, _ in scen]
+        b.bar(xs, ms, width * 0.92, yerr=cs, color=col, alpha=0.45 if c != "AC" else 0.9,
+              hatch="///" if c != "AC" else None, error_kw={"lw": 0.8}, capsize=2, label=lab[c])
+    b.axhline(0, color="#009E73", lw=1.5)
+    b.text(2.45, 0.8, "AIF", color="#009E73", fontsize=7, fontweight="bold", ha="right")
+    b.set_xticks(range(len(scen)), [l for _, l in scen], fontsize=6.5)
+    b.set_ylabel("cost relative to AIF (%)")
+    b.set_title("(b) when conditions change (days 40–69), 5 seeds", loc="left")
+    b.legend(fontsize=6, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3)
+    fig.tight_layout()
+    _save(fig, "fig_s_benchmark")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")
     a = ap.parse_args()
     A.QUICK = a.quick
     apply_style("paper")
-    for f in (fig_info, fig_disruption, fig_ft, fig_bench, fig_ablation, fig_long):
+    for f in (fig_info, fig_disruption, fig_ft, fig_bench, fig_ablation, fig_long,
+              fig_s_information, fig_s_benchmark):
         try:
             f()
             print("ok", f.__name__)

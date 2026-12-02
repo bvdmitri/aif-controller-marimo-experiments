@@ -111,9 +111,13 @@ def simulate_one_day(
     )
 
     d_ab = demand.d_AB if demand_factor is None else demand.d_AB * demand_factor
+    Q_gamma = np.asarray(demand.d_CD, dtype=float)
+    for ch in params.demand_changes:  # lasting demand changes (revision)
+        if ch.day_from <= day_index < ch.day_to:
+            d_ab = d_ab * float(ch.ab_scale)
+            Q_gamma = Q_gamma * float(ch.cd_scale)
     Q_alpha = P_alpha * d_ab
     Q_beta = (1.0 - P_alpha) * d_ab
-    Q_gamma = np.asarray(demand.d_CD, dtype=float)
     inflow_by_route = {"alpha": Q_alpha, "beta": Q_beta, "gamma": Q_gamma}
 
     # Inflow forecast for model-based controllers: the morning's planned

@@ -27,6 +27,7 @@ B1  long horizon (180 days), BL and CG x 3 seeds
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -131,6 +132,9 @@ def e4_model_based(S):
         for sd in S.s10:
             out.append(("E4e", f"{name}|prev", S.cfg(controller=ctrl, forecast="previous_day",
                                                     seed=sd)))
+            for dm in DEMANDS[1:]:
+                out.append(("E4e", f"{name}|prev|x{dm}", S.cfg(
+                    controller=ctrl, forecast="previous_day", demand_scale=dm, seed=sd)))
     return out
 
 
@@ -151,6 +155,42 @@ def e5(S):
         for sd in S.s5:
             out.append(("E5", f"AIF|omega={om:g}", S.cfg(
                 controller={"type": "aif", "omega": om}, seed=sd)))
+    return out
+
+
+CHANGES = {
+    "none": {},
+    "bypass_maintenance": {"disruptions": [{"kind": "capacity", "days": list(range(40, 70)),
+                                            "t0_min": 0, "t1_min": 301, "link_id": 5,
+                                            "factor": 0.5}]},
+    "cd_demand_drop": {"demand_changes": [{"day_from": 40, "day_to": 10**9,
+                                           "ab_scale": 1.0, "cd_scale": 0.5}]},
+}
+
+
+def e6(S, chosen: dict | None = None):
+    """Changed conditions: fixed plans stay tuned for nominal conditions; the
+    model-based controllers use only the previous day's observed inflows."""
+    ft = (chosen or {}).get("FT", 0.10)
+    tod = (chosen or {}).get("TOD", [0.30, 0.15, 0.25])
+    rf = (chosen or {}).get("RF", 4e-3)
+    ctrls = {
+        "FT": ({"type": "ft", "phi2": ft}, "oracle"),
+        "TOD": ({"type": "tod", "phi2": tod}, "oracle"),
+        "RF": ({"type": "rf", "k_L": rf}, "oracle"),
+        "AC": ({"type": "ac"}, "previous_day"),
+        "AIF": ({"type": "aif"}, "previous_day"),
+        "PE": ({"type": "aif", "point_estimate": True}, "previous_day"),
+    }
+    out = []
+    for sc, extra in CHANGES.items():
+        if S.quick:
+            extra = json.loads(json.dumps(extra).replace("40", "6").replace("70", "9"))
+        for name, (ctrl, fc) in ctrls.items():
+            for sd in S.s5:
+                out.append(("E6", f"{sc}|{name}", S.cfg(
+                    controller=ctrl, forecast=fc, seed=sd, stationary=False,
+                    window=5 if S.quick else 15, burn_in=5 if S.quick else 15, **extra)))
     return out
 
 
@@ -257,7 +297,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--workers", type=int, default=12)
-    ap.add_argument("--only", default="E1,E2,E3,E4,E5,B1")
+    ap.add_argument("--only", default="E1,E2,E3,E4,E5,B1,E6")
     a = ap.parse_args()
     S = Scale(a.quick)
     only = set(a.only.split(","))
@@ -275,6 +315,8 @@ def main() -> None:
         phase_a += e5(S)
     if "B1" in only:
         phase_a += b1(S)
+    if "E6" in only:
+        phase_a += e6(S)
     run_cfgs([c for _, _, c in phase_a], a.workers, "phase A")
 
     entries = list(phase_a)

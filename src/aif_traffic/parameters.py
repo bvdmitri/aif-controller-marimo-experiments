@@ -580,6 +580,18 @@ class DisruptionSpec:
     phi2: float = 0.1
 
 
+@dataclass(frozen=True)
+class DemandChangeSpec:
+    """A lasting change of demand: from recorded day ``day_from`` (inclusive)
+    to ``day_to`` (exclusive) the A--B and C--D demand profiles are multiplied
+    by ``ab_scale`` and ``cd_scale``."""
+
+    day_from: int = 0
+    day_to: int = 10**9
+    ab_scale: float = 1.0
+    cd_scale: float = 1.0
+
+
 # ============================================================================
 #  Communication
 # ============================================================================
@@ -679,6 +691,7 @@ class Params:
     controller: object = field(default_factory=AIFControllerSpec)
     comm: CommunicationSpec = field(default_factory=CommunicationSpec)
     disruptions: tuple[DisruptionSpec, ...] = ()
+    demand_changes: tuple[DemandChangeSpec, ...] = ()
 
     @classmethod
     def default(cls) -> "Params":
@@ -831,6 +844,10 @@ class Params:
             self.comm, realtime_queue=bool(flag),
             realtime_penetration=float(penetration),
         ))
+
+    def with_demand_changes(self, *specs: DemandChangeSpec) -> "Params":
+        """Set lasting demand changes (e.g. a new development, a closure upstream)."""
+        return replace(self, demand_changes=tuple(specs))
 
     def with_disruptions(self, *specs: DisruptionSpec) -> "Params":
         """Set the non-recurrent events (incidents, roadworks, signal glitches)."""

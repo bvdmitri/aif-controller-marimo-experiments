@@ -17,6 +17,7 @@ from aif_traffic.network import run_within_day
 from aif_traffic.parameters import (
     AIFControllerSpec,
     CohortSpec,
+    DemandChangeSpec,
     DisruptionSpec,
     FixedTimeControllerSpec,
     MaxPressureControllerSpec,
@@ -141,3 +142,14 @@ def test_max_pressure_follows_pressure():
     assert phi2 > sig.phi_sat / 2
     bb = build_controller(MaxPressureControllerSpec(mode="bangbang"), sig, net, sim)
     assert bb.decide({2: 1.0, 6: 50.0}, 0)[0] == pytest.approx(sig.phi_min)
+
+
+def test_demand_change_applies_only_on_its_days():
+    base = run_experiment(_small()).step
+    ch = run_experiment(_small().with_demand_changes(
+        DemandChangeSpec(day_from=2, day_to=3, ab_scale=1.0, cd_scale=0.5))).step
+    pd.testing.assert_frame_equal(base[base.day < 2], ch[ch.day < 2])
+    d2b, d2c = base[base.day == 2], ch[ch.day == 2]
+    assert np.allclose(d2c.Q_gamma.values, 0.5 * d2b.Q_gamma.values)
+    neutral = run_experiment(_small().with_demand_changes(DemandChangeSpec(day_from=1)))
+    pd.testing.assert_frame_equal(run_experiment(_small()).step, neutral.step)

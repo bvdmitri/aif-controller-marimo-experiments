@@ -11,7 +11,7 @@ where = "Abstract, sentence 4"
 file = "main.tex"
 old = '''The results suggest that stable system-level adaptive behaviour can emerge from repeated local inference without prescribing a shared optimisation objective or centrally coordinated policy.'''
 new = '''In the benchmark network, repeated local inference produced stable system-level adaptive behaviour in every configuration we tested (ten random seeds, 500 to 4000 travellers, and peak demand up to 1.4 times nominal), without prescribing a shared optimisation objective or a centrally coordinated policy.'''
-note = "Replaces the weak 'can emerge' by what was observed, and states the scope."
+note = "Replaces 'can emerge' by what was observed, and states the scope."
 
 [[change]]
 id = "R1-Q2"
@@ -47,7 +47,7 @@ where = "Section 5.1, simulation setup"
 file = "sections/Experiment_Results.tex"
 old = '''Both the traveller smoother and the controller are closed-form and deterministic given the random streams, so each configuration is reported from a single run under the fixed master seed of Table~\ref{tab:hyperparameters}; the day-to-day standard deviations reported below therefore describe variability along one trajectory rather than across independent replications.'''
 new = '''Both the traveller smoother and the controller are closed-form and deterministic given the random streams. Each configuration is run with ten seeds; tables report the mean over seeds with a 95\% confidence interval, the day-to-day standard deviation is computed within each run and averaged over seeds, and figures show the run with the master seed of Table~\ref{tab:hyperparameters}.'''
-note = "Requires regenerating Tables 3 and 5 from the multi-seed runs, and deleting the single-seed caveat at the end of Section 5.5."
+note = "Requires regenerating Tables 3 and 5 from the multi-seed runs and deleting the single-seed caveat at the end of Section 5.5."
 
 # ---------------------------------------------------------------- R1 Q3
 [[change]]
@@ -55,15 +55,15 @@ id = "R1-Q3"
 where = "Abstract, sentence 6"
 file = "main.tex"
 old = '''Information-communication analysis further shows that what matters is not how much information is shared but whether the quantity shared survives being acted upon: relaying the realised queue of an uncongested route is self-defeating, since that route is uncongested only because travellers avoid it, whereas relaying the signal allocation steers route choice without being undermined by it.'''
-new = '''Information-communication analysis further suggests that, for recurrent congestion, what matters may be less how much information is shared than whether the quantity shared survives being acted upon: in this network, relaying the realised queue of an uncongested route was self-defeating in all {{e1_nseeds}} replications, since that route is uncongested only because travellers avoid it, whereas relaying the signal allocation beneficially steered route choice. Under exogenous disruptions, by contrast, real-time queue information reduced the cost of the disrupted day, so the finding does not argue for withholding information in general.'''
-note = "Adopts the reviewer's 'may be' / 'beneficially steer' and adds the scope established by the disruption experiments."
+new = '''Information-communication analysis further suggests that, for recurrent congestion, what matters may be less how much information is shared than whether the quantity shared survives being acted upon: in this network, relaying the previous day's queue of an uncongested route was self-defeating in all {{e1_nseeds}} replications, since that route is uncongested only because travellers avoid it, whereas relaying the signal allocation beneficially steered route choice. Real-time queue information, by contrast, substantially reduced the cost of days with an incident or a signal fault, so the analysis distinguishes historical from real-time information rather than arguing for withholding information.'''
+note = "Adopts the reviewer's 'may be' / 'beneficially steer' and adds the historical versus real-time distinction."
 
 [[change]]
 id = "R1-Q3b"
 where = "Introduction, contribution 3, last sentence"
 file = "sections/Introduction.tex"
 old = '''The operative distinction is therefore between relaying transient state and relaying structural allocation, rather than between more and less information.'''
-new = '''For recurrent, self-limiting congestion, the operative distinction is therefore between relaying transient state and relaying structural allocation, rather than between more and less information; under exogenous disruptions, real-time queue information remains beneficial.'''
+new = '''For recurrent congestion, the operative distinction is therefore between relaying transient state and relaying structural allocation, rather than between more and less information; real-time queue information about exogenous disruptions, in contrast, is beneficial.'''
 
 [[change]]
 id = "R1-Q3c"
@@ -81,20 +81,21 @@ new = '''This distinction between relaying a \emph{transient state} and relaying
 
 [[change]]
 id = "R1-Q3e"
-where = "Section 5.3, new paragraph at the end (also answers R2-2)"
+where = "New Section 5.4 'Historical versus real-time information' (also answers R2-2)"
 file = "sections/Experiment_Results.tex"
 old = '''that in strategic routing settings the value of information can be negative, with partial or withheld signals outperforming full disclosure~\citep{wu2021value,das2017reducing,cianfanelli2023information,ambrogio2025private}.'''
 new = '''that in strategic routing settings the value of information can be negative, with partial or withheld signals outperforming full disclosure~\citep{wu2021value,das2017reducing,cianfanelli2023information,ambrogio2025private}.
 
-Three further experiments delimit when this result can be expected and what it implies for practice (Appendix~C). First, it is not an artefact of the one-day lag of the relay: real-time queue information shown to travellers before departure raised the cost of the recurrent scenario by {{e1_rt}}\%, as the day-to-day relay did. Second, it concerns recurrent, self-limiting congestion. When the intersection route is congested by an exogenous event, an incident downstream of the junction or a signal fault, the same real-time information reduced the cost of the disrupted day by {{e3_incident_rt_event}}\% and {{e3_glitch_rt_event}}\% respectively. Third, the cost effect of every relayed quantity follows its effect on route choice: across all settings and seeds, the mean system cost is almost a linear function of the share of A--B travellers using the intersection route (correlation {{corr_share_cost}}), because each intersection user claims green time from the competing C--D stream, a cost that travellers do not perceive. A relayed quantity therefore helps when it moves route choice towards the system optimum, which here lies away from the intersection. For practical services, this argues for combining accurate and timely reporting of exogenous disruptions with reporting of signal allocations where a route is deliberately metered at a junction, rather than for withholding queue information; the benefit of the latter should be expected where users of the signalised route delay a competing stream, and its size depends on how responsive travellers are (Section~\ref{sec:conclusion}).'''
-note = "New paragraph; the numbers are from the replication, real-time and disruption experiments in this report."
+\subsection{Historical versus Real-Time Information}
+The relay studied above is historical: travellers receive the previous day's realised conditions. To separate the content of the information from its timing, we added a real-time channel, in which a traveller sees the current queues of both routes just before departing, and repeated the experiment with non-recurrent disruptions: single-day incidents downstream of the junction and single-day signal faults (Figure~X). Under recurrent congestion, real-time queue information raised the system cost by {{e1_rt}}\%, as the historical relay did, so the backfire is not an artefact of the one-day lag. On days with an exogenous disruption, however, the same real-time information reduced the cost of the disrupted day by {{e3_incident_rt_event}}\% (incident) and {{e3_glitch_rt_event}}\% (signal fault), whereas the historical queue relay did not help. Across all settings and seeds, the mean system cost is almost a linear function of the share of A--B travellers using the intersection route (correlation {{corr_share_cost}}), because each intersection user claims green time from the competing C--D stream, a cost that travellers do not perceive. Information therefore helps when it moves route choice towards the system optimum: real-time information does so when the intersection route is congested for an exogenous reason, and the signal allocation does so on recurrent days. For practical services this argues for timely reporting of disruptions together with reporting of signal allocations where a route is metered at a junction, rather than for withholding queue information.'''
+note = "New subsection with the new information figure; numbers are from the replication, real-time and disruption experiments."
 
 [[change]]
 id = "R1-Q3f"
 where = "Conclusion, key findings"
 file = "sections/Conclusion.tex"
 old = '''The useful criterion for a traffic information service is therefore whether the quantity it reports survives being acted upon, not how much it reports.'''
-new = '''For recurrent congestion, a useful criterion for a traffic information service is therefore whether the quantity it reports survives being acted upon, not how much it reports; under exogenous disruptions, real-time queue information remained beneficial in our experiments.'''
+new = '''For recurrent congestion, a useful criterion for a traffic information service is therefore whether the quantity it reports survives being acted upon, not how much it reports; real-time information about exogenous disruptions, in contrast, reduced the system cost substantially.'''
 
 # ---------------------------------------------------------------- R1 Q4
 [[change]]
@@ -102,14 +103,14 @@ id = "R1-Q4"
 where = "Abstract, sentence 7"
 file = "main.tex"
 old = '''Comparisons with representative signal-control strategies show that the proposed probabilistic controller improves traffic efficiency and control stability simultaneously rather than trading one against the other.'''
-new = '''Among the adaptive signal-control strategies tested (reactive, max-pressure, Webster-adaptive and anticipatory control), the proposed probabilistic controller attained the lowest cost and the smoothest policy at all demand levels, although in this network a fixed-time plan tuned with hindsight, which diverts through traffic onto the bypass, was cheaper still.'''
+new = '''Comparisons with reactive, max-pressure, Webster-adaptive and anticipatory control show that the proposed probabilistic controller improves traffic efficiency and control stability simultaneously, attaining the lowest cost and the smoothest policy among the adaptive strategies at all demand levels tested; fixed plans tuned with hindsight to the exact demand are cheaper only as long as that demand persists.'''
 
 [[change]]
 id = "R1-Q4b"
 where = "Introduction, contribution 4"
 file = "sections/Introduction.tex"
 old = '''A signal controller that replaces the point-estimate optimisation of anticipatory control with a full belief over the within-day queue trajectory, and which dominates fixed-time, reactive, and anticipatory benchmarks simultaneously on cost, cost variability, peak queues, and policy smoothness rather than trading efficiency against stability.'''
-new = '''A signal controller that replaces the point-estimate optimisation of anticipatory control with a full belief over the within-day queue trajectory, and which attains the lowest cost and peak queues with the smoothest policy among the adaptive controllers tested, without relying on foresight of the day's route choices; a fixed-time plan tuned with hindsight is cheaper in this network.'''
+new = '''A signal controller that replaces the point-estimate optimisation of anticipatory control with a full belief over the within-day queue trajectory, and which, using only past observations, attains the lowest cost and peak queues with the smoothest policy among the adaptive controllers tested, and remains effective when demand or capacity change.'''
 
 [[change]]
 id = "R1-Q4c"
@@ -123,22 +124,30 @@ id = "R1-Q4d"
 where = "Section 5.5, closing paragraph"
 file = "sections/Experiment_Results.tex"
 old = '''Overall, the benchmark comparison shows that the proposed AIF controller dominates the benchmarks on every metric reported in Table~\ref{tab:controller_metrics} rather than trading one against another: it attains the lowest system cost, the lowest day-to-day cost variability, the lowest peak queues, and, among the adaptive strategies, the smoothest signal policy.'''
-new = '''Overall, the benchmark comparison shows that, among the adaptive strategies, the AIF controller attains the lowest system cost, the lowest peak queues and the smoothest signal policy at all three demand levels tested, and the lowest day-to-day cost variability at nominal demand. It does not dominate every alternative, however: a fixed-time plan tuned with hindsight is cheaper, because giving the A--B movement little green diverts its traffic onto the bypass, which costs each traveller under a minute while releasing green time for the C--D stream. Because travellers learn from day to day that the intersection route is slow, such a plan keeps the junction queues short as well. The AIF controller, whose preference concerns only the junction queues within the day, grants green whenever an A--B queue builds and so never induces this diversion; removing the balance term from its preference does not change this (Appendix~C).'''
+new = '''Overall, the benchmark comparison shows that, among the adaptive strategies, the AIF controller attains the lowest system cost, the lowest peak queues and the smoothest signal policy at all three demand levels tested, with a margin of {{r_ac_min}}--{{r_ac_max}}\% over anticipatory control. Fixed plans tuned with hindsight to the exact demand profile can be cheaper still, by {{r_fixed_min}}--{{r_fixed_max}}\%, because giving the A--B movement little green diverts its traffic onto the bypass while releasing green time for the C--D stream. This advantage requires the demand to be known in advance and to stay unchanged: when the C--D demand halves, the tuned plans become {{e6_dd_min}}--{{e6_dd_max}}\% more expensive than the AIF controller in every seed, and during maintenance on the bypass the whole-period plan becomes {{e6_bm_ft}}\% more expensive, while the AIF controller adapts using only past observations (Appendix~B).'''
 
 [[change]]
 id = "R1-Q4e"
 where = "Conclusion, key findings"
 file = "sections/Conclusion.tex"
 old = '''Compared with conventional control strategies, the AIF controller improves traffic efficiency and control stability at the same time rather than trading one for the other, attaining the lowest system cost, cost variability and peak queues among the strategies tested while keeping the smoothest adaptive signal policy.'''
-new = '''Among the adaptive control strategies tested, the AIF controller improves traffic efficiency and control stability at the same time, attaining the lowest system cost and peak queues with the smoothest signal policy; a fixed-time plan tuned with hindsight to divert through traffic onto the bypass is cheaper in this network, which identifies the controller's within-day objective, blind to the travellers' day-to-day route response, as the design choice to revisit.'''
+new = '''Among the adaptive control strategies tested, the AIF controller improves traffic efficiency and control stability at the same time, attaining the lowest system cost and peak queues with the smoothest signal policy; fixed plans tuned with hindsight are cheaper only while the demand they were tuned for persists, and lose this advantage when demand changes.'''
 
 [[change]]
-id = "ORACLE"
+id = "FORECAST"
 where = "Section 4.3, perception and action"
 file = "sections/Model_v2.tex"
 old = '''For each candidate split it then propagates this belief one control interval forward under the store-and-forward dynamics (Eqs.~\eqref{eq:queue_update} and~\eqref{eq:s_signal})'''
-new = '''For each candidate split it then propagates this belief one control interval forward under the store-and-forward dynamics (Eqs.~\eqref{eq:queue_update} and~\eqref{eq:s_signal}), driven by the route inflows planned from that morning's route choices (the anticipatory benchmark uses the same forecast; with the previous day's realised inflows instead, the AIF cost is {{e4e_aif}}\% lower and the anticipatory cost {{e4e_ac}}\% higher)'''
-note = "Discloses an assumption the paper does not state; both model-based controllers receive the day's planned inflows."
+new = '''For each candidate split it then propagates this belief one control interval forward under the store-and-forward dynamics (Eqs.~\eqref{eq:queue_update} and~\eqref{eq:s_signal}), driven by the route inflows observed on the previous day, so that the controller has no foresight of the current day's route choices (the anticipatory benchmark uses the same forecast)'''
+note = "Makes the realistic forecast the default; the paper's results for AIF and AC must be regenerated (AIF changes by about 1%, AC becomes about 10% more expensive)."
+
+[[change]]
+id = "T5-NUMS"
+where = "Section 5.5, AIF versus AC"
+file = "sections/Experiment_Results.tex"
+old = '''the AIF controller attains a 5.3\% lower mean cost, a 32\% lower day-to-day cost variability, a 15\% lower mean daily peak queue, and a 76\% smaller total green-split variation.'''
+new = '''the AIF controller attains a {{raifac_cost}}\% lower mean cost, a {{raifac_sd}}\% lower day-to-day cost variability, a {{raifac_pq}}\% lower mean daily peak queue, and a {{raifac_dphi}}\% smaller total green-split variation (means over ten seeds, last 30 days, both controllers using the previous day's inflows).'''
+note = "With the realistic forecast and consistent windows; the paper's peak-queue and split-variation figures were averaged over all 90 days."
 
 # ---------------------------------------------------------------- R2
 [[change]]
@@ -153,8 +162,8 @@ id = "R2-3"
 where = "Section 5.5, closing paragraph"
 file = "sections/Experiment_Results.tex"
 old = '''Maintaining and propagating the uncertainty is what removes the split chattering visible in Figure~\ref{fig:green-split-controllers}, and it does so without the loss of responsiveness that a smoothness penalty alone would impose.'''
-new = '''An ablation (Appendix~C) shows that neither the policy prior nor the propagation of uncertainty is the main source of this advantage. At $\kappa=1$ the smoothness prior is inert, because the expected free energy dominates the score, and scoring the same preference with the predicted mean alone lowers the cost by a further {{e5_pe_vs_aif}}\%. The chattering of the anticipatory controller arises in uncongested periods, when every candidate split predicts the same cost; the AIF controller breaks such ties through its split-dependent observation precision (the point-estimate variant does so through the smoothness prior), so its policy stays put. Its advantage over the anticipatory controller therefore stems mainly from its objective, a preference over the junction queues evaluated one interval ahead, rather than from propagating uncertainty.'''
-note = "Replaces a claim that the ablation contradicts."
+new = '''An ablation (Appendix~C) clarifies the source of this smoothness. At $\kappa=1$ the smoothness prior is effectively inactive, because the expected free energy dominates the score; the smooth policy instead follows from the controller's objective. The anticipatory controller chatters in uncongested periods, when every candidate split predicts the same cost; in the AIF controller the split-dependent observation precision gives the expected free energy a unique minimum in such periods, so the policy stays put. A variant that scores the same preference with the predicted mean alone performs on par ({{e5_pe_vs_aif}}\% cheaper under stationary demand, within {{e6_pe_max}}\% when conditions change), so the advantage over anticipatory control stems mainly from the objective, a preference over the junction queues evaluated one interval ahead, rather than from propagating uncertainty.'''
+note = "Replaces a claim that the ablation does not support, and explains where the smoothness comes from."
 
 [[change]]
 id = "R2-4"
@@ -162,11 +171,3 @@ where = "Supplementary Materials"
 file = "main.tex"
 old = '''\item \textbf{Interactive experiments:} \url{\experimentsurl}. The notebooks are served as a read-only web application in which the hyperparameters of Table~\ref{tab:hyperparameters} are exposed as sliders and the simulation re-runs live, so that readers can reproduce the reported regimes and probe parameter sensitivity without a local installation.'''
 new = '''\item \textbf{Interactive experiments:} \url{\experimentsurl}. The notebooks are served as a read-only web application in which the hyperparameters of Table~\ref{tab:hyperparameters} are exposed as sliders and the simulation re-runs live, so that readers can reproduce the reported regimes and probe parameter sensitivity without a local installation. For example, to reproduce the information-communication result (Table~\ref{tab:communication-mechanism} and Figure~\ref{fig:communication-cost}), open the notebook \emph{Experiment 3: System information communication}, keep the default settings (90 days, seed 42, medium noise, stationary environment) and press \emph{Run all communication settings}; changing the seed reproduces the replications of Appendix~C. The notebook \emph{Experiment 2: Controller benchmark comparison} reproduces Table~\ref{tab:controller_metrics} in the same way, and its demand-scale slider repeats the comparison at higher demand.'''
-
-[[change]]
-id = "T5-NUMS"
-where = "Section 5.5, AIF versus AC"
-file = "sections/Experiment_Results.tex"
-old = '''the AIF controller attains a 5.3\% lower mean cost, a 32\% lower day-to-day cost variability, a 15\% lower mean daily peak queue, and a 76\% smaller total green-split variation.'''
-new = '''the AIF controller attains a {{aifac_cost}}\% lower mean cost, a {{aifac_sd}}\% lower day-to-day cost variability, a {{aifac_pq}}\% lower mean daily peak queue, and a {{aifac_dphi}}\% smaller total green-split variation (means over ten seeds, last 30 days).'''
-note = "Numbers from the 10-seed runs over the last 30 days; the paper's peak-queue and split-variation figures were averaged over all 90 days."

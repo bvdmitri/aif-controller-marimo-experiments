@@ -118,6 +118,9 @@ def build_params(cfg: dict):
         p = p.with_realtime(True, cfg["rt_penetration"])
     if cfg["forecast"] != "oracle":
         p = p.with_controller_forecast(cfg["forecast"])
+    if cfg.get("demand_changes"):
+        from aif_traffic.parameters import DemandChangeSpec
+        p = p.with_demand_changes(*[DemandChangeSpec(**d) for d in cfg["demand_changes"]])
     if cfg["disruptions"]:
         p = p.with_disruptions(*[
             DisruptionSpec(**{**d, "days": tuple(d["days"])}) for d in cfg["disruptions"]

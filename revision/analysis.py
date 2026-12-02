@@ -327,3 +327,80 @@ def stability_stats() -> pd.DataFrame:
         out.append({"exp": r.exp, "label": r.label, "seed": r.seed,
                     "trend30": float(slope), "cv": float(sc.std() / sc.mean())})
     return pd.DataFrame(out)
+
+
+# ------------------------------------------------------------------- E6
+E6_CTRLS = ["FT", "TOD", "RF", "AC", "AIF", "PE"]
+E6_PERIODS = {"before": (25, 39), "during": (40, 69), "after": (70, 89)}
+
+
+def e6_table() -> pd.DataFrame:
+    """Mean daily cost per period, scenario and controller (5 seeds), with the
+    paired difference relative to AIF in the same scenario and period."""
+    s = summary()
+    e = s[s.exp == "E6"].copy()
+    e["scenario"] = e.label.str.split("|").str[0]
+    e["controller"] = e.label.str.split("|").str[1]
+    cost = {}
+    for _, r in e.iterrows():
+        d = daily(r.key).SC
+        for per, (a, b) in E6_PERIODS.items():
+            cost[(r.scenario, r.controller, int(r.seed), per)] = float(d.loc[a:b].mean())
+    out = []
+    for sc in e.scenario.unique():
+        for c in E6_CTRLS:
+            for per in E6_PERIODS:
+                seeds = sorted(sd for (s_, c_, sd, p_) in cost if s_ == sc and c_ == c and p_ == per)
+                if not seeds:
+                    continue
+                a = [cost[(sc, c, sd, per)] for sd in seeds]
+                b = [cost[(sc, "AIF", sd, per)] for sd in seeds]
+                row = {"scenario": sc, "controller": c, "period": per}
+                row["SC"], row["SC_ci"] = agg(a)
+                if c != "AIF":
+                    p = paired(a, b)
+                    row.update({"rel_vs_aif": p["rel"], "rel_vs_aif_ci": p["rel_ci"],
+                                "n_aif_lower": p["n"] - p["n_lower"], "n": p["n"]})
+                out.append(row)
+    return pd.DataFrame(out)
+
+
+def e6_series(scenario: str) -> pd.DataFrame:
+    s = summary()
+    e = s[(s.exp == "E6") & s.label.str.startswith(f"{scenario}|")]
+    frames = []
+    for _, r in e.iterrows():
+        d = daily(r.key)[["SC"]].reset_index()
+        d["controller"] = r.label.split("|")[1]
+        frames.append(d)
+    return pd.concat(frames).groupby(["controller", "day"]).SC.mean().reset_index()
+
+
+# ------------------------------------------------- realistic benchmark
+def _prev_label(c: str, dm: float) -> str:
+    return f"{c}|prev" if dm == 1.0 else f"{c}|prev|x{dm}"
+
+
+def e4_real_table(dm: float) -> pd.DataFrame:
+    """Benchmark in which AIF and AC only see the previous day's inflows
+    (the other controllers use no forecast); paired against AIF."""
+    def get(c):
+        if c in ("AIF", "AC"):
+            return rows("E4e", _prev_label(c, dm))
+        return rows("E4d", f"{c}|x{dm}")
+    ref = get("AIF")
+    out = []
+    for c in ["FT", "TOD", "RF", "MP", "WA", "AC", "AIF"]:
+        r = get(c)
+        if r.empty:
+            continue
+        row = {"controller": c, "demand": dm, "n": len(r)}
+        for col in ("SC", "SC_sd", "peak_queue", "peak_L2", "peak_L6", "dphi"):
+            row[col], row[f"{col}_ci"] = agg(r[col])
+        if c != "AIF":
+            m = r.merge(ref, on="seed", suffixes=("", "_ref"))
+            p = paired(m.SC.values, m.SC_ref.values)
+            row.update({"rel_vs_aif": p["rel"], "rel_vs_aif_ci": p["rel_ci"],
+                        "n_aif_lower": p["n"] - p["n_lower"]})
+        out.append(row)
+    return pd.DataFrame(out)

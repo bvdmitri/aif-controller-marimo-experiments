@@ -187,6 +187,34 @@ def build_numbers() -> None:
     n["stab_cv_med"] = f"{100 * st.cv.median():.0f}"
     b1 = A.b1_table().groupby("setting").mean(numeric_only=True)
     n["b1_maxslope"] = f"{b1.slope_last100_per_100d.abs().max() / b1.mean_last100.mean() * 100:.1f}"
+    # realistic benchmark (AIF and AC see only the previous day's inflows)
+    ac_l, fx_l = [], []
+    for dm in (1.0, 1.2, 1.4):
+        r = A.e4_real_table(dm).set_index("controller")
+        ac_l.append(100 * r.loc["AC", "rel_vs_aif"])
+        fx_l += [-100 * r.loc[c, "rel_vs_aif"] for c in ("FT", "TOD")]
+        tag = str(dm).replace(".", "")
+        for c in ("FT", "TOD", "RF", "MP", "WA", "AC"):
+            n[f"r{tag}_{c.lower()}"] = mag(r.loc[c, "rel_vs_aif"], 0)
+    n["r_ac_min"], n["r_ac_max"] = f"{min(ac_l):.0f}", f"{max(ac_l):.0f}"
+    n["r_fixed_min"], n["r_fixed_max"] = f"{min(fx_l):.0f}", f"{max(fx_l):.0f}"
+    r = A.e4_real_table(1.0).set_index("controller")
+    for k, col in (("cost", "SC"), ("sd", "SC_sd"), ("pq", "peak_queue"), ("dphi", "dphi")):
+        n[f"raifac_{k}"] = f"{100 * (1 - r.loc['AIF', col] / r.loc['AC', col]):.0f}"
+    # changed conditions (E6, days 40-69)
+    e6 = A.e6_table().set_index(["scenario", "controller", "period"])
+    dd = [100 * e6.loc[("cd_demand_drop", c, "during"), "rel_vs_aif"] for c in ("FT", "TOD")]
+    n["e6_dd_min"], n["e6_dd_max"] = f"{min(dd):.0f}", f"{max(dd):.0f}"
+    n["e6_dd_after"] = f"{min(100 * e6.loc[('cd_demand_drop', c, 'after'), 'rel_vs_aif'] for c in ('FT', 'TOD')):.0f}"
+    n["e6_bm_ft"] = mag(e6.loc[("bypass_maintenance", "FT", "during"), "rel_vs_aif"], 0)
+    n["e6_bm_tod"] = mag(e6.loc[("bypass_maintenance", "TOD", "during"), "rel_vs_aif"], 0)
+    n["e6_bm_ac"] = mag(e6.loc[("bypass_maintenance", "AC", "during"), "rel_vs_aif"], 0)
+    n["e6_dd_ac"] = mag(e6.loc[("cd_demand_drop", "AC", "during"), "rel_vs_aif"], 0)
+    for c in ("AIF", "FT", "TOD"):
+        inc = e6.loc[("bypass_maintenance", c, "during"), "SC"] / e6.loc[("none", c, "during"), "SC"] - 1
+        n[f"e6_bm_inc_{c.lower()}"] = mag(inc, 0)
+    pe = [abs(100 * e6.loc[(sc, "PE", per), "rel_vs_aif"]) for sc in ("none", "bypass_maintenance", "cd_demand_drop") for per in ("during", "after")]
+    n["e6_pe_max"] = f"{max(pe):.0f}"
     n["n_runs"] = f"{A.summary().key.nunique()}"
     NUMS.clear()
     NUMS.update(n)
@@ -343,6 +371,37 @@ def build_tables() -> None:
     out.append(typ_table("t_b1", ["Setting", "Cost days 60–89 (k)", "Cost days 90–179 (k)",
                                   "Trend days 90–179 (k per 100 d)", "Max daily deviation"],
                          rows, "left, right, right, right, right"))
+    # realistic benchmark (previous-day forecast for AIF and AC)
+    names = {"FT": "FT (tuned*)", "TOD": "TOD-FT (tuned*)", "RF": "RF (tuned gain)",
+             "MP": "Max-pressure", "WA": "Webster-adaptive", "AC": "AC", "AIF": "AIF"}
+    for dm in (1.0, 1.2, 1.4):
+        t = A.e4_real_table(dm)
+        rows, hl = [], set()
+        for i, r in enumerate(t.itertuples()):
+            if r.controller == "AIF":
+                hl.add(i)
+            rows.append([names[r.controller], _pm(r.SC / 1e3, r.SC_ci / 1e3, 1),
+                         "ref." if r.controller == "AIF" else _f(r.rel_vs_aif, 1, True, True),
+                         _f(r.SC_sd / 1e3, 1), _f(r.peak_queue, 0), _f(r.dphi, 2)])
+        tag = str(dm).replace(".", "")
+        out.append(typ_table(f"t_r_{tag}", ["Controller", "Cost (k veh-min)", "vs AIF",
+                                            "Day-to-day SD (k)", "Peak queue", "Σ|Δφ₂|"],
+                             rows, "left, right, right, right, right, right", hl))
+    # changed conditions
+    t = A.e6_table()
+    scen = {"none": "unchanged", "bypass_maintenance": "bypass maintenance",
+            "cd_demand_drop": "C–D demand −50%"}
+    rows = []
+    for sc, lab in scen.items():
+        for c in A.E6_CTRLS:
+            r = [lab, names.get(c, "AIF, point estimate" if c == "PE" else c)]
+            for per in ("before", "during", "after"):
+                x = t[(t.scenario == sc) & (t.controller == c) & (t.period == per)].iloc[0]
+                r.append(f"{_f(x.SC / 1e3, 1)}" if c == "AIF" else
+                         f"{_f(x.SC / 1e3, 1)} ({_f(x.rel_vs_aif, 0, True, True)})")
+            rows.append(r)
+    out.append(typ_table("t_e6", ["Scenario", "Controller", "Days 25–39", "Days 40–69",
+                                  "Days 70–89"], rows, "left, left, right, right, right"))
     GEN.mkdir(parents=True, exist_ok=True)
     (GEN / "tables.typ").write_text("".join(out))
 
@@ -359,9 +418,11 @@ def main() -> None:
     if not a.no_figures:
         cmd = [sys.executable, str(HERE / "figures.py")] + (["--quick"] if a.quick else [])
         subprocess.run(cmd, check=True)
-    pdf = REPORT / "revision-report.pdf"
-    subprocess.run(["typst", "compile", str(REPORT / "report.typ"), str(pdf)], check=True)
-    print(f"{len(ids)} text changes; wrote {pdf}")
+    for src, pdf in (("summary.typ", "revision-summary.pdf"),
+                     ("changes.typ", "proposed-changes.pdf")):
+        subprocess.run(["typst", "compile", str(REPORT / src), str(REPORT / pdf)], check=True)
+        print(f"wrote {REPORT / pdf}")
+    print(f"{len(ids)} text changes")
 
 
 if __name__ == "__main__":
