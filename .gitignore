@@ -31,3 +31,7 @@ outputs/
 .idea/
 .vscode/
 .claude/
+
+# Revision experiment caches (large; summary CSVs are committed)
+revision/results/runs/
+revision/results/jax_cache/

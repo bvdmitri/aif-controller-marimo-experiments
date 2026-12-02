@@ -186,6 +186,9 @@ def run_within_day(
     sim: SimParams,
     signal: SignalParams,
     queue_noise: Mapping[int, np.ndarray] | None = None,
+    cap_scale: Mapping[int, np.ndarray] | None = None,
+    phi2_override: np.ndarray | None = None,
+    route_inflow_fn: Callable[[int, Mapping[int, float]], None] | None = None,
 ) -> tuple[dict[int, np.ndarray], dict[str, np.ndarray], np.ndarray, np.ndarray]:
     """Integrate the day while the controller sets the green split online.
 
@@ -202,48 +205,87 @@ def run_within_day(
     downstream consumers see; the underlying evolution and the route travel
     times are still computed from the true (noise-free) queues. Returns
     ``(observed_queues_by_link, tt_by_route, phi2_arr, phi6_arr)``.
+
+    Revision hooks (all ``None`` by default, leaving the path unchanged):
+
+    * ``cap_scale``: per-link length-``K`` multipliers on the discharge
+      capacity (incidents / roadworks), applied to both the queue integration
+      and the travel times;
+    * ``phi2_override``: length-``K`` array; where finite, the applied A--B
+      split is forced to that value (a signal glitch), whatever the controller
+      returns;
+    * ``route_inflow_fn(k, queue_obs)``: called at the start of step ``k``
+      with the current (noisy) link queues; it may overwrite index ``k`` of the
+      arrays in ``inflow_by_route`` in place (within-day real-time route
+      choice). Causal: the link inflow at ``k`` only affects queues from
+      ``k + 1`` on.
     """
     K = sim.K
     dt_h = sim.dt_h
     n_delay = net.n_delay(sim.dt_min)
     sig_ab, sig_cd = net.signalised_links
     Q_link = link_inflows(inflow_by_route, net)
+    if route_inflow_fn is not None:
+        # Own the link-inflow arrays so per-step overwrites never alias the
+        # route arrays.
+        Q_link = {lid: np.array(q, dtype=float) for lid, q in Q_link.items()}
 
     queues = {lid: np.zeros(K) for lid in net.link_ids}
     phi2_arr = np.empty(K)
     phi6_arr = np.empty(K)
 
+    def _obs_now(k: int) -> dict[int, float]:
+        if queue_noise is None:
+            return {lid: float(queues[lid][k]) for lid in net.link_ids}
+        return {
+            lid: float(max(queues[lid][k] + queue_noise[lid][k], 0.0))
+            for lid in net.link_ids
+        }
+
     phi2_cur, phi6_cur = signal.phi_sat / 2.0, signal.phi_sat / 2.0
     # Single interleaved pass: decide the split on the *current* queues at
     # each control epoch, hold it, then integrate one step forward.
     for k in range(K):
+        if route_inflow_fn is not None:
+            route_inflow_fn(k, _obs_now(k))
+            for lid in net.link_ids:
+                Q_link[lid][k] = sum(
+                    float(inflow_by_route[r][k]) for r in net.routes
+                    if lid in net.route_links[r]
+                )
         if k % control_interval == 0:
             # The controller observes a noisy detector reading when noise is on.
-            if queue_noise is None:
-                queue_obs = {lid: float(queues[lid][k]) for lid in net.link_ids}
-            else:
-                queue_obs = {
-                    lid: float(max(queues[lid][k] + queue_noise[lid][k], 0.0))
-                    for lid in net.link_ids
-                }
+            queue_obs = _obs_now(k)
             phi2_cur, phi6_cur = green_split_fn(queue_obs, k)
-        phi2_arr[k] = phi2_cur
-        phi6_arr[k] = phi6_cur
+        phi2_k, phi6_k = phi2_cur, phi6_cur
+        if phi2_override is not None and np.isfinite(phi2_override[k]):
+            phi2_k = float(phi2_override[k])
+            phi6_k = signal.phi_sat - phi2_k
+        phi2_arr[k] = phi2_k
+        phi6_arr[k] = phi6_k
 
         if k < K - 1:
             for lid in net.link_ids:
                 if lid == sig_ab:
-                    cap_k = phi2_cur * net.cbar(lid)
+                    cap_k = phi2_k * net.cbar(lid)
                 elif lid == sig_cd:
-                    cap_k = phi6_cur * net.cbar(lid)
+                    cap_k = phi6_k * net.cbar(lid)
                 else:
                     cap_k = net.cbar(lid)
+                if cap_scale is not None and lid in cap_scale:
+                    cap_k = cap_k * float(cap_scale[lid][k])
                 N_l = n_delay[lid]
                 arr = Q_link[lid][k - N_l] if k - N_l >= 0 else 0.0
                 L = queues[lid]
                 L[k + 1] = max(0.0, L[k] + dt_h * (arr - cap_k))
 
     caps = effective_capacities(phi2_arr, phi6_arr, net)
+    if cap_scale is not None:
+        caps = {
+            lid: (caps[lid] * np.asarray(cap_scale[lid], dtype=float)
+                  if lid in cap_scale else caps[lid])
+            for lid in caps
+        }
     _, tt_route = link_and_route_travel_times(queues, caps, net, sim)
     if queue_noise is not None:
         queues = {

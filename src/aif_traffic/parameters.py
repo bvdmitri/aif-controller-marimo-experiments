@@ -51,6 +51,12 @@ class SimParams:
     h_min: int = 300
     dt_min: int = 5
     selected_days: tuple[int, ...] = (0, 1, 3, 7, 14, 21, 29)
+    controller_forecast: str = "oracle"
+    """Inflow forecast handed to model-based controllers in ``prepare_day``.
+    ``"oracle"`` (default, the paper setting): the day's planned route inflows,
+    computed from that morning's route choices. ``"previous_day"``: the realised
+    inflows of the previous day (a 50/50 split of the demand profile on the
+    first day), so the controller has no foresight of today's choices."""
 
     @property
     def dt_h(self) -> float:
@@ -397,6 +403,48 @@ class AnticipatoryControllerSpec:
 
 
 @dataclass(frozen=True)
+class TimeOfDayFixedTimeControllerSpec:
+    """Non-adaptive, time-of-day plan: one constant split per period.
+
+    ``phi2`` gives the absolute A--B green fraction for each period; the
+    periods are delimited by ``boundaries_min`` (minutes from the start of the
+    day), so the default is three equal thirds of the 300-min horizon."""
+
+    phi2: tuple[float, ...] = (0.45, 0.45, 0.45)
+    boundaries_min: tuple[float, ...] = (100.0, 200.0)
+    control_interval_min: int = 10
+
+
+@dataclass(frozen=True)
+class MaxPressureControllerSpec:
+    """Max-pressure control (Varaiya 2013) for the two-movement junction.
+
+    The pressure of movement ``m`` is ``cbar_m * max(L_m - L_down(m), 0)`` with
+    the downstream queue of link 3 (for link 2) and link 7 (for link 6).
+    ``mode="proportional"`` splits the usable green in proportion to the
+    pressures (fixed-cycle variant); ``mode="bangbang"`` gives the maximum
+    feasible green to the higher-pressure movement for the whole interval."""
+
+    mode: str = "proportional"
+    control_interval_min: int = 10
+
+
+@dataclass(frozen=True)
+class WebsterAdaptiveControllerSpec:
+    """Webster-style equisaturation, re-evaluated every control interval.
+
+    The green is split in proportion to the flow ratios
+    ``y_m = (q_m + L_m / T) / cbar_m``, with ``q_m`` the arrival rate at the
+    stop line measured over the past ``window_min`` minutes (no look-ahead) and
+    ``L_m / T`` the rate needed to clear the standing queue within one control
+    interval ``T`` (when ``include_queue``)."""
+
+    window_min: int = 15
+    include_queue: bool = True
+    control_interval_min: int = 10
+
+
+@dataclass(frozen=True)
 class AIFControllerSpec:
     """Active-Inference signal controller.
 
@@ -439,6 +487,12 @@ class AIFControllerSpec:
     gamma: float = 4.0       # action precision
     info_gain_weight: float = 1.0
     """Weight on the EFE epistemic (information-gain) term, EFE = risk - lambda*info."""
+    point_estimate: bool = False
+    """Ablation switch. When ``True`` candidate splits are scored by the
+    mean-only quadratic ``0.5 * mu_o^T Sigma_pref^-1 mu_o`` (no predicted
+    covariance, no log-determinant, no information gain): the uncertainty-free
+    counterpart of the same preference and smoothness prior. ``False`` (the
+    default) is the full EFE of the paper."""
     sigma_phi_plan: float = 0.02
     """SD (green-split fraction) the controller attaches to its *planned* split
     when it broadcasts it to travellers (decision-time belief fusion, Experiment
@@ -495,8 +549,35 @@ class AIFControllerSpec:
 
 ControllerSpecLike = (
     "FixedTimeControllerSpec | ReactiveControllerSpec | "
-    "AnticipatoryControllerSpec | AIFControllerSpec"
+    "AnticipatoryControllerSpec | AIFControllerSpec | "
+    "TimeOfDayFixedTimeControllerSpec | MaxPressureControllerSpec | "
+    "WebsterAdaptiveControllerSpec"
 )
+
+
+# ============================================================================
+#  Disruptions (non-recurrent events)
+# ============================================================================
+@dataclass(frozen=True)
+class DisruptionSpec:
+    """A non-recurrent event on given (recorded) days and a within-day window.
+
+    * ``kind="capacity"``: the discharge capacity of ``link_id`` is multiplied
+      by ``factor`` over ``[t0_min, t1_min)`` (an incident or roadworks). The
+      controllers' internal models keep the nominal capacity.
+    * ``kind="signal"``: the applied A--B green split is forced to ``phi2``
+      over the window, whatever the controller decides (a signal glitch).
+
+    ``days`` are recorded day indices (burn-in days are negative and never
+    match)."""
+
+    kind: str = "capacity"
+    days: tuple[int, ...] = ()
+    t0_min: float = 0.0
+    t1_min: float = 300.0
+    link_id: int = 3
+    factor: float = 1.0
+    phi2: float = 0.1
 
 
 # ============================================================================
@@ -571,6 +652,14 @@ class CommunicationSpec:
 
     obs_signals: frozenset[ObservationSignal] = frozenset()
     belief_signals: frozenset[BeliefSignal] = frozenset()
+    realtime_queue: bool = False
+    """Within-day real-time information (revision experiment). When ``True``,
+    an informed traveller departing at interval ``k`` sees the *current* route
+    queues ``L_r(k)`` of both routes (a navigation app), fuses them into a
+    transient copy of its posterior and re-chooses its route before departing.
+    The fusion never enters the smoother. ``False`` (default) is the paper."""
+    realtime_penetration: float = 1.0
+    """Fraction of travellers who receive the real-time information."""
 
 
 # ============================================================================
@@ -589,6 +678,7 @@ class Params:
     noise: NoiseParams = field(default_factory=NoiseParams)
     controller: object = field(default_factory=AIFControllerSpec)
     comm: CommunicationSpec = field(default_factory=CommunicationSpec)
+    disruptions: tuple[DisruptionSpec, ...] = ()
 
     @classmethod
     def default(cls) -> "Params":
@@ -733,3 +823,30 @@ class Params:
         pass both for CG+SN.
         """
         return replace(self, comm=replace(self.comm, obs_signals=frozenset(signals)))
+
+    def with_realtime(self, flag: bool = True, penetration: float = 1.0) -> "Params":
+        """Toggle within-day real-time route-queue information (see
+        :attr:`CommunicationSpec.realtime_queue`)."""
+        return replace(self, comm=replace(
+            self.comm, realtime_queue=bool(flag),
+            realtime_penetration=float(penetration),
+        ))
+
+    def with_disruptions(self, *specs: DisruptionSpec) -> "Params":
+        """Set the non-recurrent events (incidents, roadworks, signal glitches)."""
+        return replace(self, disruptions=tuple(specs))
+
+    def with_controller_forecast(self, mode: str) -> "Params":
+        """Set the inflow forecast given to model-based controllers
+        (``"oracle"`` or ``"previous_day"``)."""
+        if mode not in ("oracle", "previous_day"):
+            raise ValueError(f"unknown controller_forecast {mode!r}")
+        return replace(self, sim=replace(self.sim, controller_forecast=mode))
+
+    def with_demand_scale(self, scale: float) -> "Params":
+        """Scale the peak demands of both streams (minima unchanged), as in the
+        paper's robustness experiment."""
+        d = self.demand
+        return replace(self, demand=replace(
+            d, d_AB_max=d.d_AB_max * float(scale), d_CD_max=d.d_CD_max * float(scale),
+        ))

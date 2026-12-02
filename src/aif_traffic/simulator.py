@@ -62,6 +62,30 @@ def _prior_predictive_summary(population: Population) -> dict[str, np.ndarray]:
     }
 
 
+def _disruption_arrays(
+    params: Params, day_index: int,
+) -> tuple[dict[int, np.ndarray] | None, np.ndarray | None]:
+    """Per-link capacity multipliers and the A--B split override for this day
+    (``(None, None)`` when no disruption is active, the paper path)."""
+    if not params.disruptions:
+        return None, None
+    tau = np.asarray(params.sim.time, dtype=float)
+    cap_scale: dict[int, np.ndarray] = {}
+    override = np.full(len(tau), np.nan)
+    for ev in params.disruptions:
+        if day_index not in ev.days:
+            continue
+        window = (tau >= ev.t0_min) & (tau < ev.t1_min)
+        if ev.kind == "capacity":
+            arr = cap_scale.setdefault(int(ev.link_id), np.ones(len(tau)))
+            arr[window] *= float(ev.factor)
+        elif ev.kind == "signal":
+            override[window] = float(ev.phi2)
+        else:  # pragma: no cover - guards a bad config
+            raise ValueError(f"unknown disruption kind {ev.kind!r}")
+    return (cap_scale or None), (override if np.isfinite(override).any() else None)
+
+
 def simulate_one_day(
     population: Population,
     controller,
@@ -72,6 +96,7 @@ def simulate_one_day(
     rng_obs: np.random.Generator | None,
     belief_broadcast_prev=None,
     demand_factor: np.ndarray | None = None,
+    inflow_prev: dict | None = None,
 ) -> dict:
     """Run one coupled day; return per-step arrays and the next-day broadcast."""
     net, sim, signal = params.network, params.sim, params.signal
@@ -91,8 +116,24 @@ def simulate_one_day(
     Q_gamma = np.asarray(demand.d_CD, dtype=float)
     inflow_by_route = {"alpha": Q_alpha, "beta": Q_beta, "gamma": Q_gamma}
 
+    # Inflow forecast for model-based controllers: the morning's planned
+    # inflows (paper) or yesterday's realised inflows (no foresight).
+    if sim.controller_forecast == "previous_day":
+        if inflow_prev is None:
+            d_ab0 = np.asarray(demand.d_AB, dtype=float)
+            inflow_forecast = {"alpha": 0.5 * d_ab0, "beta": 0.5 * d_ab0,
+                               "gamma": Q_gamma.copy()}
+        else:
+            inflow_forecast = {r: np.array(v, dtype=float) for r, v in inflow_prev.items()}
+    elif params.comm.realtime_queue:
+        # Real-time re-choices overwrite today's inflows in place during the
+        # day; the controller keeps the morning plan (no foresight of them).
+        inflow_forecast = {r: np.array(v, dtype=float) for r, v in inflow_by_route.items()}
+    else:
+        inflow_forecast = inflow_by_route
+
     controller.prepare_day({
-        "inflow_by_route": inflow_by_route,
+        "inflow_by_route": inflow_forecast,
         "net": net, "sim": sim, "signal": signal,
         "day": day_index,
     })
@@ -122,9 +163,31 @@ def simulate_one_day(
     else:
         queue_noise = tt_noise = phi_noise = None
 
+    cap_scale, phi2_override = _disruption_arrays(params, day_index)
+
+    # Within-day real-time information: informed travellers departing at k see
+    # the current route queues and may re-choose; the realised share at k is
+    # the morning's smoothed share plus the informed switches in bin k.
+    rt_fn = None
+    if params.comm.realtime_queue:
+        n_dep = population.departure_counts
+        trav_routes = net.traveller_routes
+
+        def rt_fn(k: int, queue_obs) -> None:
+            L_now = np.array([
+                sum(queue_obs[lid] for lid in net.route_links[r]) for r in trav_routes
+            ])
+            delta = population.realtime_rechoose(k, L_now, params.efe)
+            if delta != 0 and n_dep[k] > 0:
+                p = float(np.clip(P_alpha[k] + delta / n_dep[k], 0.02, 0.98))
+                P_alpha[k] = p
+                Q_alpha[k] = p * d_ab[k]
+                Q_beta[k] = (1.0 - p) * d_ab[k]
+
     queues, tt_route, phi2, phi6 = run_within_day(
         inflow_by_route, controller.decide, control_interval, net, sim, signal,
         queue_noise=queue_noise,
+        cap_scale=cap_scale, phi2_override=phi2_override, route_inflow_fn=rt_fn,
     )
     # ``queues`` are already the observed (noisy) queues. Apply the travel-time
     # and green-split observation noise to form the realised values everyone else
@@ -220,6 +283,8 @@ def simulate_one_day(
         "belief_trajectory": belief,
         # Planned/believed green split phi_2 over the day (length K), or None.
         "phi2_plan": phi2_plan,
+        # Realised route inflows (the next day's "previous_day" forecast).
+        "inflow_realised": {r: np.array(v, dtype=float) for r, v in inflow_by_route.items()},
     }
 
 
@@ -331,6 +396,14 @@ def run_experiment(
         )
 
         belief_broadcast_prev = empty_belief_broadcast()
+        inflow_prev = None
+
+        if params_seed.comm.realtime_queue:
+            # Independent stream so every existing draw is unchanged.
+            rt_rng = np.random.default_rng([int(seed), 7_001])
+            population.set_realtime_mask(
+                rt_rng.uniform(size=population.N) < params_seed.comm.realtime_penetration
+            )
 
         all_iter = range(total_days)
         if callable(progress):
@@ -344,8 +417,10 @@ def run_experiment(
                 rng_choice=choice_rng, rng_obs=obs_rng,
                 belief_broadcast_prev=belief_broadcast_prev,
                 demand_factor=factor,
+                inflow_prev=inflow_prev,
             )
             belief_broadcast_prev = out["belief_broadcast_next"]
+            inflow_prev = out["inflow_realised"]
 
             if on_step is not None:
                 on_step()
