@@ -1,0 +1,33 @@
+\begin{table}[ht!]
+\centering
+\caption{Steady-state performance at nominal demand ($1.0\times$), averaged over the
+last 30 of the 90 simulated days; mean over 10 seeds, with the standard deviation across
+seeds for the cost. ``vs AIF'' is the mean paired cost difference relative to AIF, with the
+number of seeds (of 10) in which AIF is cheaper in parentheses. Cost SD is the day-to-day
+standard deviation of the daily system cost; peak queue and peak $L_6$ are the daily maxima
+of the detected queue $L_2{+}L_5{+}L_6$ and of $L_6$, averaged over the same days; and
+$\sum_t|\Delta\phi_2|$ is the total within-day variation of the green split. $^{*}$Tuned for this demand on five separate
+seeds (\ref{appendix:benchmark_params}); the tuned plans know the demand profile exactly,
+which favours them. AC and AIF forecast from the previous day's inflows.}
+\label{tab:controller_metrics}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Controller & Cost (veh-min) & vs AIF (\%) & Cost SD & Peak queue & Peak $L_6$ & $\sum_t|\Delta\phi_2|$ \\
+ & & & & (veh) & (veh) & \\
+\midrule
+Fixed-time, $\bar\phi_2=0.45$ (FT1) & 224{,}368 $\pm$ 533 & $+298.5$\,(10) & 4{,}674 & 1{,}085 & 1{,}063 & 0.00 \\
+Fixed-time, $\bar\phi_2=0.28$ (FT2) & 81{,}767 $\pm$ 571 & $+45.2$\,(10) & 5{,}763 & 327 & 291 & 0.00 \\
+Fixed-time, $\bar\phi_2=0.10$ (FT3)$^{*}$ & 53{,}365 $\pm$ 495 & $-5.2$\,(0) & 3{,}346 & 35 & 7 & 0.00 \\
+Scheduled fixed-time (SFT)$^{*}$ & 52{,}321 $\pm$ 302 & $-7.1$\,(0) & 1{,}944 & 58 & 7 & 0.31 \\
+Reactive feedback, $k_L=10^{-3}$ (RF) & 88{,}658 $\pm$ 904 & $+57.5$\,(10) & 4{,}647 & 361 & 320 & 0.60 \\
+Reactive feedback, tuned $k_L$ (RF)$^{*}$ & 64{,}628 $\pm$ 582 & $+14.8$\,(10) & 3{,}366 & 184 & 157 & 1.94 \\
+Cycle-based max pressure (MP) & 86{,}168 $\pm$ 1{,}015 & $+53.1$\,(10) & 3{,}590 & 232 & 229 & 13.83 \\
+Real-time Webster (RW)$^{*}$ & 76{,}001 $\pm$ 1{,}071 & $+35.0$\,(10) & 5{,}417 & 295 & 250 & 0.66 \\
+Anticipatory (AC) & 67{,}842 $\pm$ 3{,}348 & $+20.5$\,(10) & 5{,}489 & 173 & 131 & 2.22 \\
+\midrule
+AIF (proposed) & 56{,}302 $\pm$ 507 & -- & 2{,}796 & 109 & 59 & 0.52 \\
+\bottomrule
+\end{tabular}
+\end{table}

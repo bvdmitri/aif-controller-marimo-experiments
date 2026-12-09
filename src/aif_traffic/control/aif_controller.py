@@ -282,15 +282,22 @@ class AIFController(BaseController):
         best_score = -np.inf
         best_phi2 = phi2_prev
         best = (float("nan"), float("nan"), float("nan"))
+        P_pref = np.linalg.inv(self._Sigma_pref) if s.point_estimate else None
         for phi2 in grid:
             phi6 = sat - phi2
             mu_o = self._rollout_mean(mu_b, float(phi2), phi6, k, H)
-            R_fut = self._obs_var(float(phi2), phi6)
-            Sigma_o = np.diag(var_state + R_fut)
-            risk = _mvn_kl(mu_o, Sigma_o, mu_pref, self._Sigma_pref)
-            # Expected information gain about the queue state from the next
-            # (split-dependent) observation: 0.5 sum_m log(1 + var_state/R_m).
-            info = 0.5 * float(np.sum(np.log1p(var_state / R_fut)))
+            if s.point_estimate:
+                # Ablation: same preference and policy prior, but no predicted
+                # covariance, no log-determinant and no information gain.
+                risk = 0.5 * float(mu_o @ P_pref @ mu_o)
+                info = 0.0
+            else:
+                R_fut = self._obs_var(float(phi2), phi6)
+                Sigma_o = np.diag(var_state + R_fut)
+                risk = _mvn_kl(mu_o, Sigma_o, mu_pref, self._Sigma_pref)
+                # Expected information gain about the queue state from the next
+                # (split-dependent) observation: 0.5 sum_m log(1 + var_state/R_m).
+                info = 0.5 * float(np.sum(np.log1p(var_state / R_fut)))
             efe = risk - s.info_gain_weight * info
             smooth = s.kappa * (phi2 - phi2_prev) ** 2
             score = -smooth - s.gamma * efe  # log q(phi) up to a constant
