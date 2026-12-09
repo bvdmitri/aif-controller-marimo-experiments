@@ -96,7 +96,9 @@ over 45 days the CG effect inverts. Reproduce that experiment at the paper's ful
   belief over `(F, C, L, phi)` per route and Expected Free Energy route choice over predicted travel
   time. A traveller observes only the route it takes, so beliefs about the alternative go stale.
 * **Controller layer** (paper Section 4.3) — a pluggable family behind one interface
-  (`src/aif_traffic/control/`): `fixed_time`, `reactive`, `anticipatory`, and `aif`. The AIF controller
+  (`src/aif_traffic/control/`): `fixed_time`, `time_of_day`, `reactive`, `max_pressure` (cycle-based,
+  Anderson et al. 2018), `webster_adaptive` (real-time Webster, Kouvelas et al. 2011), `anticipatory`,
+  and `aif`. The AIF controller
   infers the whole within-day queue *trajectory* and scores candidate splits by expected free energy.
 * **Information relay** (paper Section 4.4) — `src/aif_traffic/communication.py` relays the realised
   conditions of the route a traveller did *not* take, as queue lengths (CG), the green split (SN), or
@@ -126,10 +128,24 @@ This writes vector PDFs and an `INDEX.md` into `paper_figures/`; the PDFs drop s
 | Fig. 6 queue `L2` heatmaps by setting | `scripts/export_paper_figures.py` (export-only) |
 | Fig. 7 system cost by setting | `notebooks/03_information_communication.py` |
 | Figs. 8–9 robustness to demand | `notebooks/05_robustness.py` |
-| Figs. 10–12 controller comparison | `notebooks/02_controller_benchmark.py` |
+| Figs. 10–12 controller comparison | `experiments/paper_figures.py` |
 | Table 3 belief-level mechanism | `result.cohort` columns, full-scale Exp. 3 run |
-| Table 5 controller metrics | `plotting.comparison.controller_summary` |
+| Table 5 controller metrics | `experiments/paper_tables.py` |
+| Table 6 cost relative to AIF by demand level | `experiments/paper_tables.py` |
+| Tables B.2–B.3 tuned benchmark settings, same-day forecast | `experiments/paper_tables.py` |
 | Table A.1 hyperparameters | `src/aif_traffic/parameters.py` (the single source of truth) |
+
+The controller comparison (Figs. 10–12, Tables 5, 6, B.2 and B.3) is computed by the cached
+multi-seed runner in `experiments/`: ten evaluation seeds (42–51), every free benchmark parameter tuned
+at each demand level on five separate seeds (100–104), and AC and AIF forecasting from the previous
+day's inflows. The run summaries are committed, so the tables rebuild without re-running; the figures
+need the per-run cache, which the runner writes to `experiments/results/runs/`:
+
+```bash
+uv run python experiments/run_experiments.py --only B    # benchmark runs (cached per run; hours)
+uv run python experiments/paper_tables.py                 # Tables 5, 6, B.2, B.3 -> experiments/paper/
+uv run python experiments/paper_figures.py                # Figs. 10-12 -> experiments/paper/
+```
 
 Notebooks are `00_introduction`, `01_coordination_mechanism`, `02_controller_benchmark`,
 `03_information_communication`, and `05_robustness`. There is deliberately no `04` — that notebook
@@ -149,6 +165,7 @@ src/aif_traffic/
   plotting/         pure Figure-returning helpers
 notebooks/          00_introduction + experiment notebooks
 scripts/            export_paper_figures.py, smoke_notebooks.py
+experiments/        multi-seed runner, result summaries, controller-comparison tables and figures
 tests/              pytest contract + behavioural characterization tests
 ```
 
