@@ -223,6 +223,11 @@ belief update (its rolling-window smoother), comparing four settings:
 - **SN (signal control)**: the realised green split $\phi_r(d,t)$ is relayed to
   travellers who did not take the intersection.
 - **CG+SN**: both.
+- **LC (live congestion)**: within the day, a traveller sees the *current*
+  queues of both routes just before departing, fuses them into a transient copy
+  of its posterior and may re-choose its route. Unlike CG and SN this
+  information is not folded into the smoother, so it informs only that day's
+  choice. **LC+SN** combines it with the relayed green split.
 
 The relayed value is the day's true reading; the smoother folds it in with the
 same observation variance the traveller uses for its own first-hand readings,
@@ -463,7 +468,7 @@ CHART_GUIDE: dict[str, dict] = {
     "plot_communication_cost": {
         "title": "System cost by setting",
         "slider": None,
-        "what": "Two panels for the four communication settings (BL/CG/SN/CG+SN, "
+        "what": "Two panels for the communication settings (BL/CG/SN/CG+SN/LC/LC+SN, "
         "palette colours + dash patterns): (a) the daily total system cost over "
         "the run, with the steady-state window (the last days the summary "
         "averages) shaded; (b) a bar chart of the post-convergence mean daily "
@@ -474,6 +479,22 @@ CHART_GUIDE: dict[str, dict] = {
         "a lower average cost and a shorter error bar is smaller day-to-day "
         "variation; a bar below the dashed baseline line beats the baseline mean, "
         "one above it does not.",
+    },
+    "plot_change_vs_reference": {
+        "title": "Change against the reference: who pays",
+        "slider": None,
+        "what": "Grouped bars, one cluster per setting (information notebook, "
+        "reference BL) or per controller (benchmark notebook, reference AIF). "
+        "Within a cluster: the change in daily system cost (dark grey) and in the "
+        "mean travel time of the A-B travellers (blue) and of the C-D stream "
+        "(orange), in percent of the reference, averaged over the steady-state "
+        "window (the last 30 days). Whiskers are 95% confidence intervals of the "
+        "day-paired differences; the horizontal line at 0 is the reference.",
+        "read": "A bar above 0 is worse than the reference, below 0 better. "
+        "Comparing the blue and orange bars shows which stream carries a change "
+        "in system cost: a large orange bar with a small blue one means the C-D "
+        "stream pays. Whiskers that cross 0 mean the run does not separate the "
+        "two; one run gives day-to-day intervals, not seed-to-seed ones.",
     },
     "plot_within_day_communication": {
         "title": "Within-day realised vs belief by setting",
@@ -648,7 +669,7 @@ CHART_GUIDE: dict[str, dict] = {
     "plot_within_day_by_setting": {
         "title": "Within-day belief vs reality by setting",
         "slider": None,
-        "what": "One panel per communication setting (BL/CG/SN/CG+SN): the "
+        "what": "One panel per communication setting (BL/CG/SN/CG+SN, and LC/LC+SN when run): the "
         "realised within-day travel time on the intersection route (line) vs the "
         "travellers' mean predictive-TT belief (dots), a few learning days "
         "overlaid as a shade gradient.",
@@ -709,6 +730,7 @@ NOTEBOOK_CHARTS: dict[str, tuple[str, ...]] = {
     ),
     "controller_benchmark": (
         "plot_controller_metrics",
+        "plot_change_vs_reference",
         "plot_controller_queue_comparison",
         "plot_within_day_queue_by_controller",
         "plot_learned_obs_noise",
@@ -719,6 +741,7 @@ NOTEBOOK_CHARTS: dict[str, tuple[str, ...]] = {
         "plot_sweep_metrics",
         "plot_belief_sd_sweep",
         "plot_communication_cost",
+        "plot_change_vs_reference",
         "plot_within_day_by_setting",
         "plot_within_day_communication",
         "plot_day_overview_grid",
@@ -758,7 +781,7 @@ TABLE_GUIDE: dict[str, dict] = {
     },
     "communication_summary_table": {
         "title": "Communication summary",
-        "what": "One row per information setting (BL/CG/SN/CG+SN): mean system "
+        "what": "One row per information setting (BL/CG/SN/CG+SN/LC/LC+SN): mean system "
         "cost and its change vs the baseline (%), the traveller belief SD on "
         "TT_alpha and TT_beta (uncertainty), and the mean intersection share.",
         "read": "Lower `mean_SC` / more-negative `dSC_vs_BL_pct` is better; lower "
@@ -767,7 +790,7 @@ TABLE_GUIDE: dict[str, dict] = {
     },
     "communication_cost_table": {
         "title": "Communication system-cost summary",
-        "what": "One row per information setting (BL/CG/SN/CG+SN): the average, "
+        "what": "One row per information setting (BL/CG/SN/CG+SN/LC/LC+SN): the average, "
         "best (lowest), worst (highest) and standard deviation of the daily "
         "system cost over the steady-state window.",
         "read": "The numbers behind the day-by-day cost curves: lower `mean_SC` is "

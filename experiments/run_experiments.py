@@ -258,8 +258,9 @@ def i_entries(S) -> list[dict]:
                 cfg = S.cfg(info=["RT"], rt_penetration=pen, seed=sd, **extra)
                 out.append(E("I3", f"{sc}|RT{pen:g}", cfg, scenario=sc, setting="RT",
                              pen=pen, events=event_days(ev)))
-    # I6: forecast sensitivity: the paper's same-day ("oracle") inflow forecast.
-    for s in ("BL", "CG", "SN", "CG+SN"):
+    # I6: the paper's same-day ("oracle") inflow forecast, used in Section 5.3;
+    # RT is the live-congestion channel (LC in the paper).
+    for s in ("BL", "CG", "SN", "CG+SN", "RT", "RT+SN"):
         for sd in S.s10:
             out.append(E("I6", f"oracle|{s}", S.cfg(info=INFO[s], seed=sd, forecast="oracle"),
                          setting=s))

@@ -85,6 +85,7 @@ def _():
         communication_summary_table,
         figure_placeholder,
         plot_belief_sd_sweep,
+        plot_change_vs_reference,
         plot_communication_cost,
         plot_day_overview_grid,
         plot_queue_belief_day,
@@ -112,6 +113,7 @@ def _():
         nc,
         notebook_explainer,
         plot_belief_sd_sweep,
+        plot_change_vs_reference,
         plot_communication_cost,
         plot_day_overview_grid,
         plot_queue_belief_day,
@@ -282,6 +284,10 @@ def _(
                 "CG": _base.with_extra_observations(_CG),
                 "SN": _base.with_extra_observations(_SN),
                 "CG+SN": _base.with_extra_observations(_CG, _SN),
+                # Live congestion: the current queues of both routes, seen just
+                # before departure (within-day, not stored in the smoother).
+                "LC": _base.with_extra_observations().with_realtime(True),
+                "LC+SN": _base.with_extra_observations(_SN).with_realtime(True),
             }
         results_by_setting = {}
         sweep_params = _base
@@ -334,6 +340,20 @@ def _(figure_block, figure_placeholder, plot_communication_cost,
         else plot_communication_cost(results_by_setting)
     )
     figure_block("plot_communication_cost", fig_comm_cost)
+    return
+
+
+@app.cell
+def _(figure_block, figure_placeholder, plot_change_vs_reference,
+      results_by_setting):
+    # Who pays: change against the baseline in system cost and in the A-B and
+    # C-D travel times, day-paired over the steady-state window.
+    fig_change = (
+        figure_placeholder("Change against the baseline")
+        if results_by_setting is None or "BL" not in results_by_setting
+        else plot_change_vs_reference(results_by_setting, "BL")
+    )
+    figure_block("plot_change_vs_reference", fig_change)
     return
 
 

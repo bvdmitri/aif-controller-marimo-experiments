@@ -58,18 +58,22 @@ _ROUTE_COLOURS_MARIMO: dict[str, str] = {
 _SIGNAL_COLOUR_MARIMO: str = "0.25"   # dark grey on screen
 
 # --- information-communication settings (Experiment 3) ----------------------
-COMM_ORDER: tuple[str, ...] = ("BL", "CG", "SN", "CG+SN")
+COMM_ORDER: tuple[str, ...] = ("BL", "CG", "SN", "CG+SN", "LC", "LC+SN")
 COMM_LABELS: dict[str, str] = {
     "BL": "Baseline (BL)",
     "CG": "Route congestion (CG)",
     "SN": "Signal control (SN)",
     "CG+SN": "Route congestion + signal control (CG+SN)",
+    "LC": "Live congestion (LC)",
+    "LC+SN": "Live congestion + signal control (LC+SN)",
 }
 _COMM_COLOURS_MARIMO: dict[str, str] = {
     "BL": "#9e9e9e",     # grey, the reference
     "CG": "#4393c3",     # blue
     "SN": "#d6604d",     # red
     "CG+SN": "#762a83",  # purple
+    "LC": "#1b7837",     # dark green (live, within-day queue information)
+    "LC+SN": "#b8860b",  # dark gold
 }
 
 
@@ -90,6 +94,8 @@ _COMM_LINESTYLES: dict[str, str] = {
     "CG": "--",      # dashed
     "SN": "-",       # solid (the setting with the lowest cost)
     "CG+SN": "-.",   # dash-dot
+    "LC": (0, (5, 1.5)),        # long dash
+    "LC+SN": (0, (3, 1, 1, 1)),  # dash-dot-dot
 }
 _ROUTE_LINESTYLES: dict[str, str] = {
     "alpha": "-",    # solid (A--B intersection)

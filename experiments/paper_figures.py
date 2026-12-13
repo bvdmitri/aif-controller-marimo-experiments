@@ -10,11 +10,17 @@ Usage (from the repo root)::
 * ``within_day_queue_controllers.pdf``: within-day queues on L2 and L6 (rows)
   at demand x0.8--x1.4 (columns) on the last day, seed 42, one line per
   controller;
-* ``controller_comparison.pdf``: (a) daily system cost and (b) daily mean
-  total queue L2+L5+L6, mean over the ten seeds, nominal demand.
+* ``controller_comparison.pdf``: (a) daily system cost, mean over the ten
+  seeds, nominal demand; (b) change against AIF in system cost and in the A-B
+  and C-D travel times (seed-paired, 95% CI);
+* ``communication_cost.pdf``: information settings (Section 5.3), (a) daily
+  system cost, mean over the ten seeds; (b) change against BL in system cost
+  and in the A-B and C-D travel times.
 
-All read the cached B1 runs (AC and AIF forecast from the previous day's
-inflows; the starred benchmarks are tuned per demand level on separate seeds).
+The benchmark figures read the cached B1 runs (AC and AIF forecast from the
+previous day's inflows; the starred benchmarks are tuned per demand level on
+separate seeds). The information figure reads the I6 runs (the controller
+forecasts the same day's inflows, as in Sections 5.2-5.4).
 """
 
 from __future__ import annotations
@@ -31,6 +37,8 @@ from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import analysis as A  # noqa: E402
 from aif_traffic.plotting import apply_style  # noqa: E402
+from aif_traffic.plotting.change import QUANTITIES, draw_change_bars, paired_change  # noqa: E402
+from aif_traffic.plotting.palette import comm_colour, comm_label, comm_linestyle  # noqa: E402
 from aif_traffic.plotting.primitives import light_borders, panel_label  # noqa: E402
 from aif_traffic.plotting.style import text_w  # noqa: E402
 
@@ -128,6 +136,21 @@ def _identical_across(name: str, ctrls: list[str], dms: list[float]) -> bool:
     return True
 
 
+BAR_CTRLS = ["PI", "RF-tuned", "MP", "RW-tuned", "AC"]   # FT1/FT2 are off-scale: tables only
+
+
+def _ctrl_changes(dm: float):
+    """Seed-paired change of each benchmark against AIF at demand ``dm``."""
+    df = A.sel("B1", demand=dm)
+    df = df[df.ctrl.isin(BAR_CTRLS + ["AIF"])]
+    vals = df[["ctrl", "seed", *QUANTITIES]].rename(columns={"ctrl": "group", "seed": "pair"})
+    return paired_change(vals, "AIF")
+
+
+def _short(c: str) -> str:
+    return STYLE[c][3]
+
+
 def fig_within_day(out: Path):
     dms = [d for d in DEMANDS if d in set(A.sel("B1").demand)]
     ctrls = [c for c in FIG_CTRLS if len(A.sel("B1", ctrl=c))]
@@ -137,9 +160,14 @@ def fig_within_day(out: Path):
     links = [("L2", 2, r"$L_2$ (A–B intersection)"), ("L6", 6, r"$L_6$ (C–D approach)")]
     same = {name for name, _, _ in links if _identical_across(name, ctrls, dms)}
     w = text_w()
-    fig, axes = plt.subplots(len(links), len(dms), figsize=(w, (0.14 + 0.25 * len(links)) * w),
-                             sharex=True, sharey="row",
-                             squeeze=False)
+    fig = plt.figure(figsize=(w, (0.14 + 0.25 * (len(links) + 1.15)) * w))
+    gs = fig.add_gridspec(len(links) + 1, len(dms), height_ratios=[1] * len(links) + [1.15])
+    axes = np.empty((len(links), len(dms)), dtype=object)
+    for i in range(len(links)):
+        for j in range(len(dms)):
+            axes[i, j] = fig.add_subplot(gs[i, j], sharex=axes[0, 0] if (i or j) else None,
+                                         sharey=axes[i, 0] if j else None)
+    bars = [fig.add_subplot(gs[len(links), j]) for j in range(len(dms))]
     for j, dm in enumerate(dms):
         for c in ctrls:
             runs = _step(c, dm)
@@ -161,6 +189,10 @@ def fig_within_day(out: Path):
                                     transform=axes[i, j].transAxes)
         axes[0, j].set_title(f"demand ×{dm:.1f}", fontsize=8)
         axes[-1, j].set_xlabel("time of day [min]")
+        draw_change_bars(bars[j], _ctrl_changes(dm), groups=BAR_CTRLS,
+                         labels={c: _short(c) for c in BAR_CTRLS}, legend=False,
+                         fontsize=5.5)
+        bars[j].tick_params(axis="x", length=0, pad=1.5)
     for i, (name, lid, lab) in enumerate(links):
         if name in same:   # headroom so the note clears the noise spikes
             lo, hi = axes[i, 0].get_ylim()
@@ -175,9 +207,21 @@ def fig_within_day(out: Path):
     for ax in axes.flat:
         ax.grid(alpha=0.25)
         ax.set_xlim(0, 300)
-    light_borders(axes)
-    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    for ax in axes[:-1].flat:
+        plt.setp(ax.get_xticklabels(), visible=False)
+    for ax in axes[:, 1:].flat:
+        plt.setp(ax.get_yticklabels(), visible=False)
+    lo = min(b.get_ylim()[0] for b in bars)
+    hi = max(b.get_ylim()[1] for b in bars)
+    for j, b in enumerate(bars):
+        b.set_ylim(lo, hi)
+        if j:
+            plt.setp(b.get_yticklabels(), visible=False)
+    bars[0].set_ylabel("change vs AIF [%]", fontsize=7)
+    light_borders(list(axes.flat) + bars)
+    fig.tight_layout(rect=(0, 0.035, 1, 0.93))
     _legend(fig, ctrls, y=0.935)
+    _bar_legend(fig, y=0.0)
     _save(fig, out, "within_day_queue_controllers")
 
 
@@ -188,27 +232,80 @@ def fig_comparison(out: Path):
     for c in ctrls:
         runs = _step(c, 1.0, seed=None)
         cost = np.mean([st.groupby("day").SC.first().to_numpy() for st in runs], axis=0)
-        q = np.mean([(st.L2 + st.L5 + st.L6).groupby(st.day).mean().to_numpy()
-                     for st in runs], axis=0)
         days = np.arange(len(cost))
         col, ls, lw, _ = STYLE[c]
-        z = 3 if c == "AIF" else 2
-        a.plot(days, cost / 1e3, color=col, ls=ls, lw=lw, zorder=z)
-        b.plot(days, q, color=col, ls=ls, lw=lw, zorder=z)
+        a.plot(days, cost / 1e3, color=col, ls=ls, lw=lw, zorder=3 if c == "AIF" else 2)
     a.set_ylabel("system cost [k veh-min]")
-    b.set_ylabel(r"mean total queue $L_2{+}L_5{+}L_6$ [veh]")
-    for ax, lab in ((a, "a"), (b, "b")):
-        ax.set_yscale("log")
-        ax.yaxis.set_major_locator(LogLocator(subs=(1.0, 2.0, 5.0)))
-        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
-        ax.yaxis.set_minor_formatter(NullFormatter())
-        ax.set_xlabel("day")
-        ax.grid(alpha=0.25, which="both")
-        panel_label(ax, lab)
+    a.set_yscale("log")
+    a.yaxis.set_major_locator(LogLocator(subs=(1.0, 2.0, 5.0)))
+    a.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    a.yaxis.set_minor_formatter(NullFormatter())
+    a.set_xlabel("day")
+    a.grid(alpha=0.25, which="both")
+    panel_label(a, "a")
+    draw_change_bars(b, _ctrl_changes(1.0), groups=BAR_CTRLS,
+                     labels={c: _short(c) for c in BAR_CTRLS}, legend=False)
+    b.set_ylabel("change vs AIF [%]")
+    panel_label(b, "b")
     light_borders([a, b])
-    fig.tight_layout(rect=(0, 0, 1, 0.88))
+    fig.tight_layout(rect=(0, 0.06, 1, 0.88))
     _legend(fig, ctrls, y=0.88, ncol=8)
+    _bar_legend(fig, y=0.0)
     _save(fig, out, "controller_comparison")
+
+
+def _bar_legend(fig, y: float):
+    from matplotlib.patches import Patch
+    from aif_traffic.plotting.change import QUANTITY_COLOURS, QUANTITY_HATCH, QUANTITY_LABELS
+    h = [Patch(facecolor=QUANTITY_COLOURS[q], hatch=QUANTITY_HATCH[q], edgecolor="white",
+               label=QUANTITY_LABELS[q]) for q in QUANTITIES]
+    fig.legend(handles=h, loc="lower center", ncol=3, frameon=False, fontsize=7,
+               bbox_to_anchor=(0.5, y))
+
+
+INFO_SETTINGS = ["BL", "CG", "SN", "CG+SN", "RT", "RT+SN"]   # RT is shown as LC
+INFO_LABEL = {"RT": "LC", "RT+SN": "LC+SN"}
+
+
+def _info_rows():
+    df = A.sel("I6")
+    df = df.assign(setting=df.label.str.split("|").str[1])
+    return df[df.setting.isin(INFO_SETTINGS)]
+
+
+def fig_communication(out: Path, n_last: int = 30):
+    df = _info_rows()
+    present = [s for s in INFO_SETTINGS if (df.setting == s).any()]
+    w = text_w()
+    fig, (a, b) = plt.subplots(1, 2, figsize=(w, 0.42 * w),
+                               gridspec_kw={"width_ratios": [1.15, 1]})
+    for s in present:
+        keys = df[df.setting == s].key
+        cost = np.mean([A.run(k)["step"].groupby("day").SC.first().to_numpy() for k in keys],
+                       axis=0)
+        lab = INFO_LABEL.get(s, s)
+        a.plot(np.arange(len(cost)), cost / 1e3, color=comm_colour(lab), ls=comm_linestyle(lab),
+               lw=1.6 if s == "BL" else 1.0, label=comm_label(lab))
+    last = len(cost) - 1
+    a.axvspan(last - n_last + 1, last, color="0.5", alpha=0.10, lw=0, zorder=0)
+    a.set_xlabel("day")
+    a.set_ylabel("system cost [k veh-min]")
+    a.grid(alpha=0.25)
+    panel_label(a, "a")
+    vals = df[["setting", "seed", *QUANTITIES]].rename(columns={"setting": "group", "seed": "pair"})
+    ch = paired_change(vals, "BL")
+    groups = [s for s in present if s != "BL"]
+    draw_change_bars(b, ch, groups=groups, labels={s: INFO_LABEL.get(s, s) for s in groups},
+                     legend=False)
+    b.set_ylabel("change vs BL [%]")
+    panel_label(b, "b")
+    light_borders([a, b])
+    h, l = a.get_legend_handles_labels()
+    fig.tight_layout(rect=(0, 0.06, 1, 0.84))
+    fig.legend(h, l, loc="upper center", ncol=3, frameon=False, fontsize=7,
+               bbox_to_anchor=(0.5, 1.0))
+    _bar_legend(fig, y=0.0)
+    _save(fig, out, "communication_cost")
 
 
 def _check_daily_cost_units():
@@ -232,6 +329,8 @@ def main() -> None:
     fig_green_split(out)
     fig_within_day(out)
     fig_comparison(out)
+    if len(A.sel("I6")) and all(A.has_run(k) for k in _info_rows().key):
+        fig_communication(out)
     print("wrote figures to", out)
 
 

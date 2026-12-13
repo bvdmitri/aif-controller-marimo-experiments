@@ -69,6 +69,10 @@ def kappa_star() -> float:
     return float(chosen()["kappa"]["kappa"])
 
 
+def has_run(key: str) -> bool:
+    return (lib.RUNS / f"{key}.pkl.gz").exists()
+
+
 @lru_cache(maxsize=None)
 def run(key: str) -> dict:
     return pd.read_pickle(lib.RUNS / f"{key}.pkl.gz", compression="gzip")

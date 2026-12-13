@@ -68,6 +68,7 @@ def _():
         animate_controller_comparison,
         controller_summary,
         figure_placeholder,
+        plot_change_vs_reference,
         plot_controller_metrics,
         plot_controller_queue_comparison,
         plot_green_split_heatmaps_by_controller,
@@ -95,6 +96,7 @@ def _():
         nc,
         notebook_explainer,
         outputs_dir,
+        plot_change_vs_reference,
         plot_controller_metrics,
         plot_controller_queue_comparison,
         plot_green_split_heatmaps_by_controller,
@@ -263,6 +265,19 @@ def _(figure_block, figure_placeholder, plot_controller_metrics, results_by_ctrl
         else plot_controller_metrics(results_by_ctrl)
     )
     figure_block("plot_controller_metrics", fig_metrics)
+    return
+
+
+@app.cell
+def _(figure_block, figure_placeholder, plot_change_vs_reference, results_by_ctrl):
+    # Who pays: change of every controller against AIF in system cost and in
+    # the A-B and C-D travel times, day-paired over the steady-state window.
+    fig_change = (
+        figure_placeholder("Change against AIF")
+        if results_by_ctrl is None or "aif" not in results_by_ctrl
+        else plot_change_vs_reference(results_by_ctrl, "aif")
+    )
+    figure_block("plot_change_vs_reference", fig_change)
     return
 
 

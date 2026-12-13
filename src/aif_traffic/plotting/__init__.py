@@ -46,6 +46,13 @@ from .network import (
     plot_route_share_over_days,
     plot_signal_day,
 )
+from .change import (
+    change_vs_reference,
+    draw_change_bars,
+    paired_change,
+    plot_change_vs_reference,
+    stream_daily_metrics,
+)
 from .primitives import TEXT_W, TEXT_W_HALF, figure_placeholder
 from .robustness import (
     plot_across_day_by_demand,
@@ -95,6 +102,11 @@ __all__ = [
     "animate_days",
     "animate_route_flows",
     "animate_network_state",
+    "plot_change_vs_reference",
+    "change_vs_reference",
+    "draw_change_bars",
+    "paired_change",
+    "stream_daily_metrics",
     "plot_controller_metrics",
     "plot_controller_queue_comparison",
     "plot_within_day_queue_by_controller",
