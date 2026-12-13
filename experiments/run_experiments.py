@@ -28,9 +28,10 @@ B  benchmarks: tuned baselines, static comparison at five demand
    levels, and dynamic environments where fixed plans are not retuned.
    Every free benchmark parameter is tuned for each demand level on
    the held-out tuning seeds (100-104, also used for kappa) and evaluated on
-   the ten evaluation seeds (42-51): the constant split (FT*), the three
-   splits of the scheduled plan (SFT*, breakpoints 100/200 min, refined to
-   0.01), the RF gain and the real-time Webster window. The plans still know
+   the ten evaluation seeds (42-51): the perfect-information baseline PI (the
+   best constant split or three-block plan, breakpoints 100/200 min, refined
+   to 0.01; Taale 2008 uses such a benchmark), the RF gain and the real-time
+   Webster window. The plans still know
    the demand profile exactly, which favours them. Max pressure is the cycle-based
    form of Anderson et al. (2018), real-time Webster the demand-based rule
    of Kouvelas et al. (2011). B1S repeats AC and AIF with the same-day
@@ -369,7 +370,7 @@ def tune_baselines(S, workers: int) -> tuple[dict, dict]:
     ft = {dm: fine[dm][int(np.argmin(c[dm]))] for dm in dms}
     log["FT"] = {f"{dm:g}": {"fine": dict(zip(map(str, fine[dm]), c[dm]))} for dm in dms}
 
-    # SFT*: coarse coordinate descent on one tuning seed from two starts (the
+    # PI: coarse coordinate descent on one tuning seed from two starts (the
     # constant FT*, a hand-picked plan), the better end plan on all tuning
     # seeds, then a 0.01 refinement on all tuning seeds. (The round-2 plan is
     # not used as a start: it was tuned on an evaluation seed.)
@@ -387,6 +388,13 @@ def tune_baselines(S, workers: int) -> tuple[dict, dict]:
                                 1 if S.quick else 3)
         ends[name] = plan
     cand = {dm: [ends[n][dm] for n in ends if dm in ends[n]] for dm in dms}
+    # The constant FT* plan is itself a candidate, so the perfect-information
+    # baseline (PI) is never worse than the best constant split on the tuning
+    # seeds: PI covers both the constant and the three-block plans.
+    for dm in dms:
+        const = [round(float(ft[dm]), 2)] * 3
+        if const not in [[round(float(x), 2) for x in p] for p in cand[dm]]:
+            cand[dm].append(const)
     c = _evaluate(S, {dm: [{"type": "tod", "phi2": p} for p in cand[dm]] for dm in dms},
                   seeds, workers, "SFT coarse ends")
     sft0 = {dm: cand[dm][int(np.argmin(c[dm]))] for dm in dms}
@@ -420,12 +428,13 @@ def tune_baselines(S, workers: int) -> tuple[dict, dict]:
 
 def roster(t: dict) -> dict:
     """All controllers, with the hindsight-tuned settings ``t`` of one demand.
-    FT-paper, FT-0.28 and FT-tuned are the three constant plans (FT1-FT3)."""
+    FT-paper and FT-0.28 are the constant plans FT1 and FT2. PI is the
+    perfect-information baseline: the best constant or three-block plan, tuned
+    with knowledge of the demand (it replaces the tuned constant plan FT3)."""
     r = {
         "FT-paper": {"type": "ft", "phi2": 0.45},
         f"FT-{FT_AIF_MEAN:.2f}": {"type": "ft", "phi2": FT_AIF_MEAN},
-        "FT-tuned": {"type": "ft", "phi2": t["FT"]},
-        "SFT-tuned": {"type": "tod", "phi2": list(t["SFT"])},
+        "PI": {"type": "tod", "phi2": list(t["SFT"])},
         "RF-paper": {"type": "rf", "k_L": 1e-3},
         "RF-tuned": {"type": "rf", "k_L": t["RF"]},
         "MP": {"type": "cbmp"},
@@ -437,7 +446,7 @@ def roster(t: dict) -> dict:
     return r
 
 
-DYNAMIC_CTRLS = ["FT-tuned", "SFT-tuned", "RF-tuned", "MP", "RW-tuned", "AC", "AIF"]
+DYNAMIC_CTRLS = ["PI", "RF-tuned", "MP", "RW-tuned", "AC", "AIF"]
 
 
 def b2_scenarios(S, seed) -> dict:
@@ -573,10 +582,15 @@ def main() -> None:
     if "S" in only:
         entries += s_entries(S)
     if "B" in only:
-        if "tuned" not in chosen or "SFT" not in next(iter(chosen["tuned"].values())):
-            if "tuned" in chosen:  # keep the round-2 (one-seed) tuning on record
-                chosen["tuned_previous"] = chosen.pop("tuned")
+        # Version 2: the PI search includes the constant plans (see tune_baselines).
+        if chosen.get("tuned_version") != 2:
+            if "tuned" in chosen:  # keep the earlier tuning on record
+                key = "tuned_v1" if "SFT" in next(iter(chosen["tuned"].values())) else "tuned_previous"
+                chosen[key] = chosen.pop("tuned")
+                if "tuning_log" in chosen:
+                    chosen[key + "_log"] = chosen.pop("tuning_log")
             tuned, log = tune_baselines(S, a.workers)
+            chosen["tuned_version"] = 2
             chosen["tuned"] = {f"{k:g}": v for k, v in tuned.items()}
             chosen["tuning_log"] = log
             chosen_path.write_text(json.dumps(chosen, indent=1))

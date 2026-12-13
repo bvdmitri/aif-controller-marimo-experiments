@@ -340,12 +340,12 @@ def long_table() -> pd.DataFrame:
 
 # ================================================================= Phase B
 CTRL_NAME = {"FT-paper": "FT1 (paper, φ₂ = 0.45)", "FT-0.28": "FT2 (φ₂ = 0.28, AIF mean)",
-             "FT-tuned": "FT3 (tuned*)", "SFT-tuned": "SFT (tuned*)",
+             "PI": "Perfect information baseline (PI*)",
              "RF-paper": "RF (paper gain)", "RF-tuned": "RF (tuned gain*)",
              "MP": "Cycle-based max pressure", "RW-tuned": "Real-time Webster (tuned*)",
              "AC": "AC", "AIF": "AIF"}
 # Order of the benchmark rows in every table.
-CTRL_ORDER = ["FT-paper", "FT-0.28", "FT-tuned", "SFT-tuned", "RF-paper", "RF-tuned", "MP",
+CTRL_ORDER = ["FT-paper", "FT-0.28", "PI", "RF-paper", "RF-tuned", "MP",
               "RW-tuned", "AC", "AIF"]
 
 
@@ -404,7 +404,7 @@ def link_storage() -> dict[int, float]:
     return {ln.link_id: ln.length_m * ln.lanes / 7.0 for ln in NetworkParams().links}
 
 
-def queue_profiles(ctrls=("FT-tuned", "SFT-tuned", "RF-tuned", "AC", "AIF"),
+def queue_profiles(ctrls=("PI", "RF-tuned", "AC", "AIF"),
                    seed: int = 42) -> pd.DataFrame:
     """Within-day queues L2, L5, L6 (mean over the last 30 days) per controller
     and demand level, for the Figure-12-style panel."""

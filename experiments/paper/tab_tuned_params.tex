@@ -2,22 +2,22 @@
 \centering
 \caption{Benchmark settings tuned at each demand level by minimising the mean steady-state
 cost over five tuning seeds, separate from the ten seeds on which the comparison is
-reported: the constant split of FT3 (grid
-$0.10$--$0.75$, refined to $0.01$), the three splits of SFT (minutes $0$--$100$,
-$100$--$200$, $200$--$300$; coordinate descent from two starting plans, refined to
-$0.01$), the gain of RF (grid $2.5\times10^{-4}$--$8\times10^{-3}$, doubling) and the arrival
+reported: the three splits of the perfect information baseline PI (minutes $0$--$100$,
+$100$--$200$, $200$--$300$; splits from $0.10$ to $0.75$, the best constant split and
+coordinate descent from two starting plans as candidates, refined to $0.01$; equal
+splits mean that a constant plan was best), the gain of RF (grid $2.5\times10^{-4}$--$8\times10^{-3}$, doubling) and the arrival
 window of RW (grid $5$--$30$\,min; $5$\,min is one simulation step, the shortest possible
 window).}
 \label{tab:tuned_params}
 \small
-\begin{tabular}{@{}lcccc@{}}
+\begin{tabular}{@{}lccc@{}}
 \toprule
-Demand & FT3 $\bar\phi_2$ & SFT $\bar\phi_{2,1},\bar\phi_{2,2},\bar\phi_{2,3}$ & RF $k_L$ (veh$^{-1}$) & RW $W$ (min) \\
+Demand & PI $\bar\phi_{2,1},\bar\phi_{2,2},\bar\phi_{2,3}$ & RF $k_L$ (veh$^{-1}$) & RW $W$ (min) \\
 \midrule
-$0.8\times$ & 0.10 & 0.10, 0.31, 0.38 & $4\times10^{-3}$ & 5 \\
-$1.0\times$ & 0.10 & 0.29, 0.13, 0.28 & $4\times10^{-3}$ & 5 \\
-$1.2\times$ & 0.10 & 0.22, 0.10, 0.10 & $4\times10^{-3}$ & 5 \\
-$1.4\times$ & 0.10 & 0.10, 0.10, 0.10 & $4\times10^{-3}$ & 5 \\
+$0.8\times$ & 0.10, 0.31, 0.38 & $4\times10^{-3}$ & 5 \\
+$1.0\times$ & 0.29, 0.13, 0.28 & $4\times10^{-3}$ & 5 \\
+$1.2\times$ & 0.22, 0.10, 0.10 & $4\times10^{-3}$ & 5 \\
+$1.4\times$ & 0.10, 0.10, 0.10 & $4\times10^{-3}$ & 5 \\
 \bottomrule
 \end{tabular}
 \end{table}

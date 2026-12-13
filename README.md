@@ -77,11 +77,12 @@ propagates a full belief over the within-day queue trajectory and settles. At fu
 days, 2000 travellers) the same ordering holds and the last two separate further (see
 `notebooks/02_controller_benchmark.py`).
 
-This ordering is for these four controllers only. A fixed-time plan whose split is *tuned* to the
-demand profile is cheaper than the Active Inference controller in this network (5 to 7% at nominal
-demand), because it can hold the corner solution of sending the A–B traffic over the uncongested
-bypass; among the adaptive controllers the Active Inference controller is the cheapest. The tuned
-plans, max pressure and real-time Webster are compared over ten seeds in `experiments/` (see
+This ordering is for these four controllers only. The paper also reports a perfect information
+baseline: the best constant or three-period fixed-time plan, tuned with knowledge of the demand. It
+is 1 to 9% cheaper than the Active Inference controller (7% at nominal demand), because it can hold
+the corner solution of sending the A–B traffic over the bypass, which never congests in this network.
+Among the adaptive controllers the Active Inference controller is the cheapest at every demand level.
+The baseline, max pressure and real-time Webster are compared over ten seeds in `experiments/` (see
 [Reproducing the paper](#reproducing-the-paper)).
 
 ### A caution on information results

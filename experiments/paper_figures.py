@@ -38,14 +38,13 @@ OUT = Path(__file__).resolve().parent / "paper"
 SEED = 42
 DEMANDS = [0.8, 1.0, 1.2, 1.4]
 
-# The eight controllers in the figures (FT2 and the paper-gain RF are in the
+# The seven controllers in the figures (FT2 and the paper-gain RF are in the
 # tables only). Okabe-Ito colours, FT/RF/AC/AIF as in the original figures;
 # the line style is a second cue, so no pair relies on colour alone.
-FIG_CTRLS = ["FT-paper", "FT-tuned", "SFT-tuned", "RF-tuned", "MP", "RW-tuned", "AC", "AIF"]
+FIG_CTRLS = ["FT-paper", "PI", "RF-tuned", "MP", "RW-tuned", "AC", "AIF"]
 STYLE = {  # colour, line style, line width, label
     "FT-paper": ("#000000", (0, (1, 1.2)), 1.0, "FT1"),
-    "FT-tuned": ("#777777", "-", 1.0, "FT3*"),
-    "SFT-tuned": ("#D55E00", (0, (5, 1.5)), 1.0, "SFT*"),
+    "PI": ("#D55E00", (0, (5, 1.5)), 1.0, "PI*"),
     "RF-tuned": ("#0072B2", "-.", 1.0, "RF*"),
     "MP": ("#56B4E9", (0, (2, 1, 0.6, 1)), 1.0, "MP"),
     "RW-tuned": ("#CC79A7", (0, (4, 1, 1, 1, 1, 1)), 1.0, "RW*"),
@@ -99,8 +98,10 @@ def fig_green_split(out: Path):
         ax.set_title(STYLE[c][3], fontsize=8)
     for ax in axes.flat[len(ctrls):]:
         ax.set_visible(False)
-    for ax in axes[-1]:
-        ax.set_xlabel("day")
+    for j in range(axes.shape[1]):  # the lowest visible panel of each column labels the day axis
+        col = [ax for ax in axes[:, j] if ax.get_visible()]
+        col[-1].tick_params(labelbottom=True)
+        col[-1].set_xlabel("day")
     for ax in axes[:, 0]:
         ax.set_ylabel("time of day [min]")
     fig.colorbar(im, ax=axes, shrink=0.8, pad=0.02, label=r"green split $\phi_2$")

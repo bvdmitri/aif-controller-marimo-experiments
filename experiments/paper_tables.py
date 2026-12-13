@@ -42,12 +42,10 @@ def _pct(x: float, nd: int = 1) -> str:
 
 
 def labels(dm: float = 1.0) -> dict[str, str]:
-    t = A.chosen()["tuned"][f"{dm:g}"]
     return {
         "FT-paper": r"Fixed-time, $\bar\phi_2=0.45$ (FT1)",
         "FT-0.28": r"Fixed-time, $\bar\phi_2=0.28$ (FT2)",
-        "FT-tuned": rf"Fixed-time, $\bar\phi_2={t['FT']:.2f}$ (FT3)$^{{*}}$",
-        "SFT-tuned": r"Scheduled fixed-time (SFT)$^{*}$",
+        "PI": r"Perfect information baseline (PI)$^{*}$",
         "RF-paper": r"Reactive feedback, $k_L=10^{-3}$ (RF)",
         "RF-tuned": r"Reactive feedback, tuned $k_L$ (RF)$^{*}$",
         "MP": r"Cycle-based max pressure (MP)",
@@ -57,8 +55,8 @@ def labels(dm: float = 1.0) -> dict[str, str]:
     }
 
 
-SHORT = {"FT-paper": "FT1", "FT-0.28": "FT2", "FT-tuned": "FT3$^{*}$",
-         "SFT-tuned": "SFT$^{*}$", "RF-paper": "RF", "RF-tuned": "RF$^{*}$", "MP": "MP",
+SHORT = {"FT-paper": "FT1", "FT-0.28": "FT2",
+         "PI": "PI$^{*}$", "RF-paper": "RF", "RF-tuned": "RF$^{*}$", "MP": "MP",
          "RW-tuned": "RW$^{*}$", "AC": "AC", "AIF": "AIF"}
 
 
@@ -80,8 +78,8 @@ def tab_metrics() -> str:
         if c == "AIF":
             vs = "--"
         else:
-            rel, _, worse = _rel_sd(c, 1.0)
-            vs = f"{_pct(rel)}\\,({worse})"
+            rel, _, _ = _rel_sd(c, 1.0)
+            vs = f"{_pct(rel)}\\,\\%"
         cells = [lab[c], f"{_thou(r.SC)} $\\pm$ {_thou(r.SC_seed_sd)}", vs,
                  _thou(r.SC_sd), _thou(r.peak_queue), _thou(r.peak_L6), f"{r.dphi:.2f}"]
         line = " & ".join(cells) + r" \\"
@@ -93,19 +91,20 @@ def tab_metrics() -> str:
 \centering
 \caption{{Steady-state performance at nominal demand ($1.0\times$), averaged over the
 last 30 of the 90 simulated days; mean over {n} seeds, with the standard deviation across
-seeds for the cost. ``vs AIF'' is the mean paired cost difference relative to AIF, with the
-number of seeds (of {n}) in which AIF is cheaper in parentheses. Cost SD is the day-to-day
+seeds for the cost. ``vs AIF'' is the mean paired cost difference relative to AIF (positive:
+AIF is cheaper). Cost SD is the day-to-day
 standard deviation of the daily system cost; peak queue and peak $L_6$ are the daily maxima
 of the detected queue $L_2{{+}}L_5{{+}}L_6$ and of $L_6$, averaged over the same days; and
 $\sum_t|\Delta\phi_2|$ is the total within-day variation of the green split. $^{{*}}$Tuned for this demand on five separate
-seeds (\ref{{appendix:benchmark_params}}); the tuned plans know the demand profile exactly,
-which favours them. AC and AIF forecast from the previous day's inflows.}}
+seeds (\ref{{appendix:benchmark_params}}). PI is selected by simulating each candidate plan with
+the true demand and the travellers' responses to it, information that no deployable controller
+has. AC and AIF forecast from the previous day's inflows.}}
 \label{{tab:controller_metrics}}
 \small
 \setlength{{\tabcolsep}}{{3.5pt}}
 \begin{{tabular}}{{@{{}}lrrrrrr@{{}}}}
 \toprule
-Controller & Cost (veh-min) & vs AIF (\%) & Cost SD & Peak queue & Peak $L_6$ & $\sum_t|\Delta\phi_2|$ \\
+Controller & Cost (veh-min) & vs AIF & Cost SD & Peak queue & Peak $L_6$ & $\sum_t|\Delta\phi_2|$ \\
  & & & & (veh) & (veh) & \\
 \midrule
 {body}
@@ -125,19 +124,15 @@ def tab_demand() -> str:
     for c in order:
         cells = []
         for d in dms:
-            rel, sd, worse = _rel_sd(c, d)
-            cell = f"{_pct(rel)} $\\pm$ {100 * sd:.1f}"
-            if worse < n:   # AIF is not cheaper in every seed
-                cell += rf"\,({worse})"
-            cells.append(cell)
+            rel, sd, _ = _rel_sd(c, d)
+            cells.append(f"{_pct(rel)}\\,\\% $\\pm$ {100 * sd:.1f}\\,\\%")
         rows.append(f"{SHORT[c]} & " + " & ".join(cells) + r" \\")
     body = "\n".join(rows)
     return rf"""\begin{{table}}[ht!]
 \centering
 \caption{{System cost of each benchmark relative to AIF at four demand levels (\%, mean
 $\pm$ standard deviation of the paired difference over {n} seeds; positive: AIF is
-cheaper). Where AIF is not cheaper in all {n} seeds, the number of seeds in which it is
-cheaper is given in parentheses. The first row gives the cost of AIF. $^{{*}}$Re-tuned at
+cheaper). The first row gives the cost of AIF. $^{{*}}$Re-tuned at
 every demand level on five separate seeds (\ref{{appendix:benchmark_params}}). Abbreviations as in
 Table~\ref{{tab:controller_metrics}}.}}
 \label{{tab:controller_demand}}
@@ -164,23 +159,23 @@ def tab_tuned() -> str:
         e = int(np.floor(np.log10(k)))
         mant = k / 10**e
         kl = rf"$10^{{{e}}}$" if np.isclose(mant, 1) else rf"${mant:g}\times10^{{{e}}}$"
-        rows.append(rf"${d:.1f}\times$ & {t['FT']:.2f} & {sft} & {kl} & {int(t['RW'])} \\")
+        rows.append(rf"${d:.1f}\times$ & {sft} & {kl} & {int(t['RW'])} \\")
     body = "\n".join(rows)
     return rf"""\begin{{table}}[ht!]
 \centering
 \caption{{Benchmark settings tuned at each demand level by minimising the mean steady-state
 cost over five tuning seeds, separate from the ten seeds on which the comparison is
-reported: the constant split of FT3 (grid
-$0.10$--$0.75$, refined to $0.01$), the three splits of SFT (minutes $0$--$100$,
-$100$--$200$, $200$--$300$; coordinate descent from two starting plans, refined to
-$0.01$), the gain of RF (grid $2.5\times10^{{-4}}$--$8\times10^{{-3}}$, doubling) and the arrival
+reported: the three splits of the perfect information baseline PI (minutes $0$--$100$,
+$100$--$200$, $200$--$300$; splits from $0.10$ to $0.75$, the best constant split and
+coordinate descent from two starting plans as candidates, refined to $0.01$; equal
+splits mean that a constant plan was best), the gain of RF (grid $2.5\times10^{{-4}}$--$8\times10^{{-3}}$, doubling) and the arrival
 window of RW (grid $5$--$30$\,min; $5$\,min is one simulation step, the shortest possible
 window).}}
 \label{{tab:tuned_params}}
 \small
-\begin{{tabular}}{{@{{}}lcccc@{{}}}}
+\begin{{tabular}}{{@{{}}lccc@{{}}}}
 \toprule
-Demand & FT3 $\bar\phi_2$ & SFT $\bar\phi_{{2,1}},\bar\phi_{{2,2}},\bar\phi_{{2,3}}$ & RF $k_L$ (veh$^{{-1}}$) & RW $W$ (min) \\
+Demand & PI $\bar\phi_{{2,1}},\bar\phi_{{2,2}},\bar\phi_{{2,3}}$ & RF $k_L$ (veh$^{{-1}}$) & RW $W$ (min) \\
 \midrule
 {body}
 \bottomrule

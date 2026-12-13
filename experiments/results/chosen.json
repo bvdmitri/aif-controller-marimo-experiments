@@ -406,7 +406,8 @@
     "20": 339210.6989578478,
     "30": 354894.5439666844
    }
-  }
+  },
+  "PI_note": "Version 2 adds the best constant plan to the PI candidates. On the tuning seeds the scheduled plan was already no costlier than the best constant split at every demand (SFT_coarse_ends, FT fine), so the tuned plans are unchanged."
  },
  "tuned_previous": {
   "0.8": {
@@ -459,5 +460,6 @@
     0.1
    ]
   }
- }
+ },
+ "tuned_version": 2
 }
