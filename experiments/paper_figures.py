@@ -7,7 +7,7 @@ Usage (from the repo root)::
 
 * ``green_split_controllers.pdf``: green split phi_2 over day x time of day,
   one square panel per controller (2 x 4), nominal demand, seed 42;
-* ``within_day_queue_controllers.pdf``: within-day queues on L2, L5, L6 (rows)
+* ``within_day_queue_controllers.pdf``: within-day queues on L2 and L6 (rows)
   at demand x0.8--x1.4 (columns) on the last day, seed 42, one line per
   controller;
 * ``controller_comparison.pdf``: (a) daily system cost and (b) daily mean
@@ -132,11 +132,13 @@ def fig_within_day(out: Path):
     dms = [d for d in DEMANDS if d in set(A.sel("B1").demand)]
     ctrls = [c for c in FIG_CTRLS if len(A.sel("B1", ctrl=c))]
     store = A.link_storage()
-    links = [("L2", 2, r"$L_2$ (A–B intersection)"), ("L5", 5, r"$L_5$ (A–B bypass)"),
-             ("L6", 6, r"$L_6$ (C–D approach)")]
+    # The bypass L5 never queues (its capacity exceeds the A-B demand), so its
+    # panel would show only detector noise; the text states this instead.
+    links = [("L2", 2, r"$L_2$ (A–B intersection)"), ("L6", 6, r"$L_6$ (C–D approach)")]
     same = {name for name, _, _ in links if _identical_across(name, ctrls, dms)}
     w = text_w()
-    fig, axes = plt.subplots(3, len(dms), figsize=(w, 0.74 * w), sharex=True, sharey="row",
+    fig, axes = plt.subplots(len(links), len(dms), figsize=(w, (0.14 + 0.25 * len(links)) * w),
+                             sharex=True, sharey="row",
                              squeeze=False)
     for j, dm in enumerate(dms):
         for c in ctrls:
