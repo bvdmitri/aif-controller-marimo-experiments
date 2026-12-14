@@ -88,7 +88,7 @@ The baseline, max pressure and real-time Webster are compared over ten seeds in 
 ### A caution on information results
 
 The information-communication results depend on the configuration, so compare settings over several
-seeds rather than one run. Relaying realised queue lengths (CG) raises the system cost robustly: in
+seeds rather than one run. Relaying realised queue lengths (CG) raises the system cost consistently: in
 the paper configuration (90 days, 2000 travellers) and in the reduced one (45 days, 800 travellers) it
 is costlier than no extra information in every one of ten seeds. The effect of relaying the green
 split (SN) is setting-dependent: it lowers the cost in the reduced configuration and when the
@@ -112,7 +112,8 @@ comparisons.
   infers the whole within-day queue *trajectory* and scores candidate splits by expected free energy.
 * **Information relay** (paper Section 4.4): `src/aif_traffic/communication.py` relays the realised
   conditions of the route a traveller did *not* take, as queue lengths (CG), the green split (SN), or
-  both, folded into the end-of-day belief update.
+  both, folded into the end-of-day belief update. With live congestion (LC) every traveller instead
+  sees the current queues of both routes just before departing, for that day's choice only.
 
 > **Scope note.** The codebase also contains a second, richer channel in which the controller shares
 > its *beliefs* rather than observations, gated by a `compliance_fraction` per cohort

@@ -1,25 +1,18 @@
-"""Experiment 3: System information communication.
+"""Experiment 3: information for travellers (paper Section 5.3).
 
-Fixes the signal controller and a single traveller population, and varies only
-**what information travellers receive about the network** before/after they
-choose. The ``communication mechanism`` dropdown selects which channel is swept:
+The controller and the traveller population are fixed; only what travellers
+learn about the network changes. The ``communication mechanism`` dropdown picks
+the channel:
 
-* **Extra observations** (default): travellers natively see only the route
-  they took; the controller relays the *true realised* route congestion (**CG**,
-  queue ``L_r``) and/or signal green split (**SN**, ``phi_r``) of the routes they
-  did *not* take, folded into their end-of-day belief update; or, with live
-  congestion (**LC**), the current queues of both routes just before departure,
-  which inform only that day's choice. Settings BL/CG/SN/CG+SN/LC/LC+SN. Works
-  with any controller and reaches every traveller.
-* **Belief sharing**: the AIF controller shares its own forward-predicted
-  belief: its queue belief (**QB**, ``N(L_hat, var)``) and/or planned green split
-  (**SP**). A compliant traveller fuses that Gaussian into its posterior at
-  decision time (transient, never entering the smoother). Settings BL/QB/SP/QB+SP,
-  run at full compliance.
+* **Extra observations** (default, the paper's experiment): after the day, the
+  realised queue (CG) and/or green split (SN) of the route a traveller did not
+  take; or the live queues of both routes just before departure (LC, LC+SN),
+  for that day's choice only. Settings BL/CG/SN/CG+SN/LC/LC+SN.
+* **Belief sharing** (exploratory): the AIF controller's own forecast, its queue
+  belief (QB) and/or planned split (SP), fused by compliant travellers at
+  decision time. Settings BL/QB/SP/QB+SP at full compliance.
 * **Both**: each channel alone and combined (BL/CG+SN/QB+SP/CG+SN+QB+SP).
-* **Disable**: the no-information baseline only.
-
-The notebook runs the selected settings and overlays the outcomes.
+* **Disable**: BL only.
 """
 
 import marimo
@@ -39,28 +32,24 @@ def _():
 def _(mo):
     mo.md(
         r"""
-        # Experiment 3: System information communication
+        # Experiment 3: Information for travellers
 
-        The controller and the traveller population are fixed; we vary only
-        **what information travellers receive about the network**. Pick the
-        channel with the **communication mechanism** dropdown:
+        *Paper Section 5.3.* The controller and the traveller population are fixed;
+        only what travellers learn about the network changes. In the default channel the
+        controller relays, after the day, the realised queue (CG) and/or green split
+        (SN) of the route a traveller did not take, or shows every traveller the current
+        queues just before departure (LC, LC+SN). BL relays nothing.
 
-        * **Extra observations** (default): travellers see only the route they
-          took, so the controller relays the *true realised* congestion (**CG**,
-          queue $L_r$) and/or signal split (**SN**, $\phi_r$) of the routes they
-          did *not* take, folded into their end-of-day belief update. With live
-          congestion (**LC**) every traveller instead sees the *current* queues
-          of both routes just before departing and may re-choose; the live
-          reading is never stored in its belief. **LC+SN** adds the relayed
-          split. These work with any controller and reach everyone.
-        * **Belief sharing**: the AIF controller shares its own forecast belief
-          ($\mathcal N(\hat L,\widehat{\mathrm{var}})$, **QB**) and/or planned
-          split ($\hat\phi$, **SP**); a compliant traveller *fuses* it into its
-          posterior to decide (transient, never entering its smoother).
+        In the paper (ten seeds), more information does not mean lower cost. Relaying
+        the queue raises the system cost by 5.0% and live queues raise it by 8.8%, while
+        relaying the green split lowers it by 3.2%. The intersection route is quiet at
+        the peak only because travellers expect it to be busy; tell them it is quiet and
+        they come back. Watch the share of travellers on $\alpha$ under CG and LC, and
+        which stream pays in the *who pays* chart.
 
-        Set the parameters, click **Run**, and read the overlay below. The
-        question is whether richer information gives more stable route choice and
-        lower system cost.
+        The *communication mechanism* dropdown can also run belief sharing, in which the
+        AIF controller shares its own forecast (exploratory, not in the paper). Set the
+        parameters, click **Run**, and read the overlay below.
         """
     )
     return
@@ -421,13 +410,11 @@ def _(day_sel, figure_block, figure_placeholder, mo,
 def _(mo):
     mo.md(
         r"""
-        ### What the controller believes vs what actually happened
+        ### Controller belief against the realised queue
 
-        The AIF controller maintains a rolling-window smoother posterior over the
-        within-day queue. Below, for one chosen setting and day, that belief
-        (mean $\pm 1\sigma$) is overlaid on the day's realised queue, so you can
-        read the controller's estimate against reality (and, under belief sharing,
-        *what gets broadcast*).
+        For one setting and day: the AIF controller's posterior over the within-day
+        queue (mean $\pm 1\sigma$) drawn over that day's realised queue. Under belief
+        sharing, this posterior is what the controller broadcasts.
         """
     )
     return
@@ -497,15 +484,14 @@ def _(day_sel, figure_block, figure_placeholder, mo, plot_queue_belief_day,
 def _(mo):
     mo.md(
         r"""
-        ### Route-choice patterns within the day
+        ### When travellers take the intersection
 
-        The overlay above shows *what* each setting converges to; the heatmaps
-        below show *when within the day* travellers pick the intersection route
-        $\alpha$ (share $P_\alpha$ over day $\times$ time-of-day), one column per
-        setting, followed by the same view of the queue $L_2$. Compare each
-        setting with the baseline: whether the pattern settles, and whether the
-        queue around the peak grows or shrinks, shows whether that information
-        steadies route choice or sets off correlated switching.
+        The overlay above shows where each setting settles; these heatmaps show when
+        within the day travellers take the intersection route $\alpha$ (share
+        $P_\alpha$ over day $\times$ time of day), one column per setting, followed by
+        the same view of the queue $L_2$. Compare each setting with BL: a pattern that
+        keeps shifting, or a peak queue that grows, means the information makes
+        travellers switch together.
         """
     )
     return

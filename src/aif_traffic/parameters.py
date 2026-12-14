@@ -755,7 +755,7 @@ class Params:
     def with_learn_obs_noise(self, flag: bool = True) -> "Params":
         """Toggle variational observation-noise learning on both layers: every
         cohort's traveller smoother and (if the controller is the AIF one) the
-        controller smoother. Off by default everywhere, so this is the single
+        controller smoother. On by default everywhere, so this is the single
         switch the experiment notebooks flip."""
         cohorts = tuple(replace(c, learn_obs_noise=bool(flag))
                         for c in self.population.cohorts)

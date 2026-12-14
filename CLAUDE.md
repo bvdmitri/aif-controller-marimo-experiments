@@ -223,19 +223,22 @@ The experiment notebooks mirror the paper's Experiment section (explainer IDs in
   `plot_signal_day`, `plot_green_split_heatmap`, `plot_daily_system_cost`,
   `plot_route_share_over_days`, optional `animate_days`). No controller→traveller
   signal is used.
-- `02_controller_benchmark.py`: **Experiment 2**: runs all four controllers and
-  compares them (`plotting/comparison.py`): scalar day-series overlaid
-  (`plot_controller_metrics`: system cost, peak queue, green-split variation),
-  per-controller green-split heatmaps (`plot_green_split_heatmaps_by_controller`),
-  a `controller_summary` table, and an optional faceted gif
-  (`animate_controller_comparison`).
+- `02_controller_benchmark.py`: **Experiment 2** (paper Section 5.5): runs the
+  paper's benchmark roster (`aif_traffic.benchmark`: FT1 to FT3, PI*, RF/RF*,
+  MP, RW*, AC, AIF) and compares them (`plotting/comparison.py`): day-series,
+  the change against AIF, within-day queues, per-controller green-split
+  heatmaps, a `controller_summary` table, the paper's ten-seed tables rebuilt
+  from `experiments/results/summary.csv`, and an optional faceted gif.
 - `03_information_communication.py`: **Experiment 3**: fix the AIF controller and
-  sweep the **extra-observations** settings BL/CG/SN/CG+SN via
+  sweep the **extra-observations** settings BL/CG/SN/CG+SN/LC/LC+SN via
   `with_extra_observations(...)` (the relayed *realised* queue / green split of
   non-chosen routes), overlaying outcomes and belief uncertainty
   (`plot_sweep_metrics`) plus per-day route-choice heatmaps
   (`plot_route_choice_heatmaps`). The dropdown can also run the parked
   belief-sharing channel (QB/SP) for exploration.
+- `04_perfect_information.py`: **Experiment 4** (partly beyond the paper): the
+  stored PI* plans, PI* against AIF, plan transfer across demand levels
+  (exploratory) and a reduced live plan search (`aif_traffic.pi_tuning`).
 - `05_robustness.py`: **Experiment 5** (paper Section 5.4, Robustness): fix the
   AIF controller and sweep the peak-demand scale `{0.8, 1.0, 1.2, 1.4}`, one line
   per scale. Renders `plot_within_day_by_demand` (within-day

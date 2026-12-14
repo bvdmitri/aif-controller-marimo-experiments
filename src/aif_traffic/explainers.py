@@ -35,332 +35,275 @@ NOTEBOOK_IDS: tuple[str, ...] = (
 
 def explainer_pointer() -> str:
     return (
-        "> **Implementation reference.** Scroll to *How the simulation actually "
-        "works* at the end of this notebook for a concise spec of the coupled "
-        "traveller and controller loop, against which the code can be verified."
+        "> **How the model works.** The last section of this notebook describes "
+        "the coupled traveller and controller loop that the code implements."
     )
 
 
-
-
 _SHARED = r"""
-### How the simulation actually works
+### How the simulation works
 
-The network is a single signalised intersection with a bypass. Each **day** runs
-in two stages.
+The network has one signalised junction and a bypass. Each simulated day has two
+stages.
 
-1. **Route choice (once per day).** Every A--B traveller is an Active Inference
-   agent that picks the intersection route $\alpha$ or the bypass $\beta$ by
-   minimising expected free energy. The outcome it has preferences about is its
-   predicted travel time $TT_r$. The pragmatic term is the divergence of that
-   predicted travel time from a preference centred on the free-flow ideal; the
-   epistemic term rewards resolving uncertainty in the belief (the IWAI
-   rolling-window Gaussian smoother). Each route's latent is
-   $(F, C, L, \phi)$: free-flow time, capacity, queue, and, extending the IWAI
-   model, the **expected green split** $\phi$. On the signalised intersection
-   route $C$ is the saturation flow and the effective capacity is $\phi\,C$, so
-   $TT_\alpha = F + 60\,L/(\phi\,C)$; the bypass has no signal and keeps
-   $TT_\beta = F + 60\,L/C$ with $\phi$ inert. The green split is observed
-   *directly* only when the intersection is actually chosen (which is what
-   separates $\phi$ from the saturation flow), and between observations it
-   decays/widens like the other latents. The chosen shares set the route
-   inflows; a competing C--D stream $\gamma$ is exogenous.
+1. **Route choice, once a day.** Each A--B traveller is an Active Inference
+   agent. It takes the intersection route $\alpha$ or the bypass $\beta$,
+   whichever has the lower expected free energy over its predicted travel time
+   $TT_r$. The pragmatic term is the divergence of that prediction from a
+   preference centred on free flow; the epistemic term rewards resolving
+   uncertainty. Each route's latent state is $(F, C, L, \phi)$: free-flow time,
+   capacity, queue and, extending the IWAI model, the expected green split
+   $\phi$. On the intersection route $C$ is the saturation flow, so the
+   effective capacity is $\phi\,C$ and $TT_\alpha = F + 60\,L/(\phi\,C)$. The
+   bypass has no signal: $TT_\beta = F + 60\,L/C$. A traveller observes the
+   green split only on days it takes the intersection, which is what separates
+   $\phi$ from the saturation flow. The route shares set the inflows; the
+   competing C--D stream $\gamma$ is exogenous.
 
-2. **Within-day control and queues.** Demand enters minute by minute. Every
-   *control interval* the signal controller observes the junction queues and
-   sets the green split $(\phi_2, \phi_6)$, held until the next decision. Link
-   queues follow store-and-forward dynamics
+2. **Signal control and queues, within the day.** Demand enters minute by
+   minute. At every control interval the controller observes the junction
+   queues and sets the green split $(\phi_2, \phi_6)$, which holds until the
+   next decision. Link queues follow store-and-forward dynamics
    $L_\ell(t{+}1)=\max\!\big(0,\,L_\ell(t)+\tfrac{\Delta t}{60}\,[\,Q_\ell(t{-}N_\ell)-C_\ell(t)\,]\big)$,
-   with the signalised capacities $C_2=\phi_2\bar C_2$, $C_6=\phi_6\bar C_6$.
+   with the signalised capacities $C_2=\phi_2\bar C_2$ and $C_6=\phi_6\bar C_6$.
 
-At the end of the day travellers update their route beliefs from the realised
-travel times. Across days the two layers co-adapt through the shared network.
+At the end of the day the travellers update their beliefs from the travel times
+they experienced. Over the days, the two layers adapt to each other through the
+queues they share.
 
-**Stationary environment vs rolling window (default: stationary).** Both layers'
-smoothers can run in two modes. With **"assume stationary environment"** on (the
-default), they do *continuous filtering*: every observed day is kept (the window
-spans the whole run), the prior is not re-widened, and beliefs simply accumulate
-evidence, so posteriors **tighten monotonically toward convergence**. This suits a
-fixed environment and removes the periodic cost spikes that appear when a rolling
-window first drops its oldest day. Turning it **off** recovers the IWAI
-**rolling-window** smoother, which keeps only the last *window* days and re-inflates
-uncertainty on routes not seen recently, the right choice when the environment is
-*non-stationary* (disruptions), at the cost of some forgetting-driven churn. While
-stationary is on, the traveller/controller **window sliders have no effect**.
+**Stationary environment or rolling window.** With *assume stationary
+environment* on (the default), both layers' smoothers keep every observed day and
+never re-widen the prior, so their beliefs accumulate evidence and tighten over
+the run. Turned off, they keep only the last *window* days and re-widen the
+uncertainty about routes not seen recently: the IWAI smoother, suited to an
+environment that changes (disruptions, for example), at the cost of some churn
+when old days drop out. The window sliders act only in this mode.
 
-By default travellers also observe a *noisy* trip, a small measurement noise on
-the realised travel time / queue / green split, and route choice is a finite
-sample, so realised shares jitter day to day. Setting the **noise regime** to
-*off* removes all of this (exact observations, deterministic route choice,
-identical demand each day) for clean, reproducible convergence; the default is
-*medium* (a realistic run is noisy).
+**Noise.** At the default *medium* level, travellers observe their trips with a
+small measurement noise and route choice is a finite sample, so the route shares
+vary from day to day. *off* gives exact observations and deterministic route
+choice; *low* and *high* halve and double the noise. The demand is the same
+every day in all regimes.
 
-**Controller$\to$traveller communication channels.** The controller has a
-network-wide view and can share it in two distinct ways.
+**Information for travellers.** The controller sees the whole junction and can
+pass information on in three ways.
 
-- *Extra observations* (CG / SN): travellers natively observe only the route
-  they took. The controller relays the **true realised** route congestion
-  $L_r$ (**CG**) and/or signal green split $\phi_r$ (**SN**) of the routes they
-  did *not* take, folded into the end-of-day **belief update** for those routes
-  (gated so first-hand experience stays authoritative). This reaches **every**
-  traveller and works with **any** controller. The baseline (**BL**) relays
-  nothing.
-- *Live congestion* (LC): within the day, just before departing, every
-  traveller sees the **current** queues of both routes, fuses them into a
-  transient copy of its posterior and may re-choose its route. The live reading
-  is never stored in the smoother, so it informs only that day's choice;
-  **LC+SN** combines it with the relayed green split.
-- *Controller-belief broadcast* (QB / SP, an exploratory option that is not part
-  of the paper's experiments): the controller has its own
-  *belief* (a probability distribution) about the upcoming day. Before
-  travellers choose, it shares its forward-predicted queue belief
-  $\mathcal N(\hat L,\widehat{\mathrm{var}})$ (**QB**) and/or its planned green
-  split $\hat\phi$ (**SP**). A **compliant** traveller *fuses* that Gaussian into
-  its own posterior (precision-weighted) to make the route decision; a
-  non-compliant traveller uses only its own posterior. The fusion is
-  **transient**; it shapes the choice but is never written back into the
-  smoother. Requires an AIF controller (only it holds beliefs). At zero
-  compliance every QB/SP setting collapses onto BL exactly.
+- *Extra observations* (**CG**, **SN**). A traveller observes only the route it
+  took. After the day, the controller relays the realised queue $L_r$ (CG)
+  and/or green split $\phi_r$ (SN) of the route it did not take, and the
+  traveller folds it into its belief update; it never overrides what the
+  traveller saw itself. This reaches every traveller and works with any
+  controller. The baseline **BL** relays nothing.
+- *Live congestion* (**LC**). Just before departing, each traveller sees the
+  current queues of both routes, fuses them into a temporary copy of its belief
+  and may switch route. The reading is not stored, so it affects only that day's
+  choice. **LC+SN** adds the relayed green split.
+- *Controller-belief broadcast* (**QB**, **SP**; exploratory, not in the paper).
+  Before travellers choose, the AIF controller shares its predicted queue belief
+  $\mathcal N(\hat L,\widehat{\mathrm{var}})$ (QB) and/or its planned green
+  split $\hat\phi$ (SP). A compliant traveller fuses it with its own belief,
+  weighted by precision, for that day's choice only. At zero compliance every
+  QB/SP setting equals BL.
 """
 
 _CONTROLLER = r"""
 ### The Active Inference signal controller
 
-The controller is the same kind of agent as the travellers, differing only in
-its preferred observation, and, like them, it **learns with a rolling-window
-Gaussian smoother**. Its latent is the **entire within-day queue trajectory** of
-both signalised movements $(L_2(t), L_6(t))_t$ (one big state), which it estimates
-from the per-interval queue observations over a window of the last few days, with
-a full covariance capturing the temporal correlations. So the macro layer is one
-big AIF agent and the micro layer is thousands of tiny ones, under the same
-inference scheme. Within the day it acts at each control interval, using its
-learned belief as the prior, and selects the split by minimising the expected
-free energy
+The controller is the same kind of agent as the travellers, with a different
+preference. Its latent state is the whole within-day queue trajectory of the two
+signalised movements, $(L_2(t), L_6(t))_t$. It estimates this trajectory from the
+queue readings of past days with a Gaussian smoother whose full covariance
+captures how the queues at different times of day are correlated. The macro
+layer is thus one large Active Inference agent and the micro layer thousands of
+small ones, with the same inference scheme.
+
+At each control interval the controller uses this belief as its prior and scores
+every candidate split by its expected free energy
 
 $$G(\phi)=\underbrace{\mathrm{KL}\!\big[q(o^c\mid\phi)\,\|\,\tilde p(o^c)\big]}_{\text{pragmatic (risk)}}
 -\underbrace{\mathbb E\big[\mathrm{KL}(q(s^c\mid o^c,\phi)\,\|\,q(s^c\mid\phi))\big]}_{\text{epistemic (info gain)}},\qquad
 \tilde p(o^c)=\mathcal N(\mathbf 0,\Sigma^c_{\mathrm{pref}}).$$
 
-The only designed object is the preference $\tilde p(o^c)$ ("prefer empty
-queues"); the *low and balanced* goal lives inside $\Sigma^c_{\mathrm{pref}}$
-(extra precision $\omega$ along the **unit** capacity-normalised imbalance
-direction, so $\omega$ is comparable to the isotropic precision and balance
-genuinely matters), **not** in a hand-built cost. For each candidate split it
-rolls the queue belief forward one control interval, scores the pragmatic risk,
-subtracts the expected information gain, adds a smoothness prior on $\phi$, and
-takes the most probable (MAP) split. The epistemic term is **live**: the
-controller's detectors sample a movement more accurately the more green it
-receives, so the predicted observation precision depends on the split and the
-information gain pulls green toward the movement the controller is least certain
-about. The travellers' exploration, by contrast, arises because a route is seen
-only when chosen; both layers act under one expected-free-energy objective.
+For each split it predicts the queues one control interval ahead, scores the risk
+against the preference and subtracts the expected information gain. It then
+takes the mode of the posterior $q(\phi)\propto p(\phi)\exp(-\gamma^c G(\phi))$,
+where the policy prior $p(\phi)$ favours staying near the current split.
 
-**Learning the observation noise (optional).** By default the queue
-observation-noise SD $\sigma_{obs}$ is a fixed knob. With *learn observation
-noise* on, it is instead **inferred**: a conjugate $\mathrm{Gamma}$ prior on the
-precision $\tau=1/\sigma_{obs}^2$, fit by mean-field coordinate-ascent
-variational Bayes inside the smoother (the controller learns one scale per
-movement; each traveller learns one per observation channel). The split-dependent
-structure is kept; only the magnitude is learned. The belief band below then
-becomes *data-driven*, and the learned-noise chart shows how it settles over
-days. (Off by default, so the fixed-noise model is unchanged.)
+The preference $\tilde p(o^c)$ is the only designed object. It prefers empty
+queues, and its covariance $\Sigma^c_{\mathrm{pref}}$ adds precision $\omega$
+along the unit direction of capacity-normalised imbalance, so the controller also
+prefers balanced queues; there is no hand-built cost function. The information
+gain matters because a detector reads a movement more precisely the more green
+that movement receives. The predicted observation precision therefore depends on
+the split, and the epistemic term favours green for the movement the controller
+is least certain about. Travellers explore for a different reason: they see a
+route only when they take it.
 
-A per-chart "how to read" guide is appended automatically below (one entry per
-figure shown in this notebook); it also flags which charts follow the day /
-time-of-day inspection sliders.
+**Learning the observation noise.** With *learn observation noise* on (the
+default), the queue observation-noise SD $\sigma_{obs}$ is inferred instead of
+fixed: a conjugate Gamma prior on the precision $1/\sigma_{obs}^2$, updated by
+mean-field variational Bayes inside the smoother (one precision per movement for
+the controller, one per observation channel for each traveller). The
+split-dependent structure stays; only its scale is learned, and the learned-noise
+chart shows it settling over the days.
 """
 
 _COMPARISON = r"""
-### The controllers in the benchmark
+### The benchmark controllers (paper Section 5.5)
 
-The same network and demand are run under the controllers of the paper's
-benchmark (Section 5.5), swapping only `params.controller`
-(`aif_traffic.benchmark.benchmark_specs`):
+The network and demand stay the same; only `params.controller` changes
+(`aif_traffic.benchmark.benchmark_specs`).
 
-- **FT1, FT2, FT3** hold a constant split for the whole day, giving the A--B
-  movement $\bar\phi_2 = 0.45$ (an even split of the usable green), $0.28$ and
-  $0.65$; non-adaptive.
-- **PI\*** (perfect information baseline) holds one split in each third of the
-  day (minutes 0--100, 100--200, 200--300). The three splits are chosen by
-  simulating every candidate plan with the true demand profile and the
-  travellers' responses to it, i.e. by replaying the same situation over and
-  over, which is not possible in practice. PI\* is therefore not a deployable
-  controller but a reference for the lowest cost a fixed plan can attain; the
-  paper's benchmark tables report every controller relative to it.
-- **RF** (reactive, SCOOT-like) shifts green toward the longer queue each
-  interval with the paper gain $k_L = 10^{-3}$; **RF\*** uses the gain tuned for
-  the demand level.
-- **MP** (cycle-based max pressure, Anderson et al. 2018) gives all green above
+- **FT1, FT2, FT3**: fixed-time plans that give the A--B movement
+  $\bar\phi_2 = 0.45$ (an even split of the usable green), $0.28$ (the mean split
+  of AIF at nominal demand) and $0.65$.
+- **PI\*** (perfect information baseline): one split for each third of the day
+  (minutes 0--100, 100--200, 200--300), chosen by simulating every candidate plan
+  with the true demand and the travellers' responses to it. No real controller
+  can replay the same days, so PI\* is a reference for the lowest cost a fixed
+  plan can reach. The paper's tables report every controller relative to it.
+- **RF** (reactive, SCOOT-like): shifts green towards the longer queue at each
+  interval, with the paper's gain $k_L = 10^{-3}$; **RF\*** uses the gain tuned
+  for the demand level.
+- **MP** (cycle-based max pressure, Anderson et al. 2018): gives all green above
   the minimum to the movement with the higher pressure, computed from the mean
-  queues over the previous interval.
-- **RW\*** (real-time Webster, Kouvelas et al. 2011) splits green in proportion
-  to the flow ratios measured over a past arrival window, tuned per demand level.
-- **AC** (anticipatory, predictive) re-optimises each control interval: it
-  grid-searches the constant split minimising predicted system cost over a
-  rollout horizon from the current queues (receding horizon, point estimate).
-- **AIF (proposed)** keeps a belief over the junction queues and minimises the
-  Expected Free Energy (risk minus information gain) each control interval,
-  the belief-propagated counterpart of the anticipatory controller.
+  queues over the last interval.
+- **RW\*** (real-time Webster, Kouvelas et al. 2011): splits the green in
+  proportion to the flow ratios measured over a past arrival window, tuned for
+  the demand level.
+- **AC** (anticipatory): at each interval, takes the split with the lowest
+  predicted system cost over a rollout horizon from the current queues, using a
+  point estimate.
+- **AIF**: the Active Inference controller. It uses the same queue model and
+  candidate splits as AC, but propagates a belief instead of a point estimate and
+  minimises expected free energy instead of predicted cost.
 
-Starred settings were tuned per demand level on separate seeds; the live run
-uses the tuned level nearest the demand-scale slider. AC and AIF forecast their
-inflows from the previous day's inflows by default, as in the paper's
-benchmark; the forecast control switches them to the same day's planned
-inflows. The other controllers do not forecast.
+Starred settings are tuned for each demand level on separate seeds; the live run
+uses the tuned level closest to the demand slider. AC and AIF forecast the day's
+inflows from the previous day's, as in the paper's benchmark; the forecast
+control switches them to the same day's planned inflows.
 
-The *summary table* collects, per controller, mean cost (and, when PI\* runs,
-its change relative to PI\*), day-to-day cost stability ($\mathrm{std}$ of
-daily cost), mean signal variation, and mean peak queues. The two *paper* tables
-at the end rebuild the paper's ten-seed results from the committed run
-summaries. A per-chart "how to read" guide is appended automatically below.
+**What the paper finds (ten seeds).** AIF is cheaper than every adaptive
+benchmark (RF, MP, RW, AC) in all ten seeds at every demand level from 0.8× to
+1.4×. At nominal demand it also has the lowest day-to-day cost variability, the
+lowest peak queues and the smoothest split among them. Only PI\* is cheaper, by 1
+to 10%. Most of the benchmarks' extra cost falls on the C--D stream, which has no
+other route. The two tables at the end of the notebook rebuild these results from
+the committed runs.
 """
 
 _COORDINATION = r"""
-### Understanding the coordination mechanism
+### Coordination without a coordinator (paper Section 5.2)
 
-This experiment fixes the AIF controller and a single traveller population and
-shows how the two layers **co-adapt** through the shared network, with no
-external coordination signal. The within-day charts follow a representative day
-after learning has converged: as demand rises the controller infers growing
-queues on the signalised movements and reallocates green time, while travellers
-shift between the intersection route $\alpha$ and the bypass $\beta$ in
-response. The across-day charts trace the same coupling over the run: route
-shares and the controller's green-split policy change rapidly during early
-learning, then stabilise as both agent types build accurate beliefs, and the
-total system cost and the controller's posterior uncertainty fall together.
-
-Read the two views as one story: coordinated behaviour emerges from repeated
-Active Inference belief updates between the travellers and the controller, not
-from any centralised optimisation.
+This experiment runs the AIF controller with one traveller population and no
+information channel, so the two layers interact only through the queues. Within
+a day, the controller sees queues build on the signalised movements and shifts
+green towards them, while travellers move between the intersection route
+$\alpha$ and the bypass $\beta$. Across days, route shares and the green-split
+policy change quickly while both layers learn, then settle, and system cost
+falls together with the controller's uncertainty. No agent optimises the system
+cost and no central policy is imposed: the coordination comes from each agent
+updating its own beliefs about a network the others shape.
 """
 
 _COMMUNICATION = r"""
-### What information should travellers receive?
+### Is more information better? (paper Section 5.3)
 
-This experiment fixes the controller and a single traveller population, and
-varies only **what travellers learn about the network**. The *communication
-mechanism* dropdown selects which of two channels is swept.
+The controller and the traveller population are fixed; only what travellers learn
+about the network changes. The *communication mechanism* dropdown picks the
+channel.
 
-**Extra observations (the default channel).** A traveller natively has only a
-**partial view**: it observes the realised travel time / queue (and, on the
-intersection, the green split) of the route it actually took that day, and learns
-nothing first-hand about the other route. This channel relays the **true realised
-values** of the routes the traveller did *not* take, folded into its end-of-day
-belief update (its rolling-window smoother); the settings compared are:
+**Extra observations: the paper's experiment.** A traveller observes only the
+route it took. The settings are:
 
-- **BL (baseline)**: nothing relayed; each traveller keeps its partial view.
-- **CG (route congestion)**: the realised route queue $L_r(d,t)$ of the
-  non-chosen route is relayed.
-- **SN (signal control)**: the realised green split $\phi_r(d,t)$ is relayed to
+- **BL**: nothing relayed.
+- **CG** (route congestion): the realised queue $L_r$ of the route not taken,
+  relayed after the day.
+- **SN** (signal control): the realised green split $\phi_r$, relayed to
   travellers who did not take the intersection.
 - **CG+SN**: both.
-- **LC (live congestion)**: within the day, a traveller sees the *current*
-  queues of both routes just before departing, fuses them into a transient copy
-  of its posterior and may re-choose its route. Unlike CG and SN this
-  information is not folded into the smoother, so it informs only that day's
-  choice. **LC+SN** combines it with the relayed green split.
+- **LC** (live congestion): the current queues of both routes, seen just before
+  departure; they inform that day's choice only. **LC+SN** adds the relayed split.
 
-The relayed value is the day's true reading; the smoother folds it in with the
-same observation variance the traveller uses for its own first-hand readings,
-gated so it only informs the route the traveller did *not* take (its own
-experience stays authoritative, no double counting). This channel reaches
-**every** traveller and works with **any** controller (it does not require the
-controller to hold beliefs); it simply lifts each traveller from a partial view
-toward a fuller one.
+A relayed value enters the end-of-day update with the same observation variance
+as the traveller's own readings, and only for the route it did not take.
 
-**Belief sharing (the optional channel).** Instead of realised values, the AIF
-controller can share its **own forward-predicted belief** before travellers
-choose: its queue belief $\mathcal N(\hat L,\widehat{\mathrm{var}})$ (**QB**)
-and/or its *planned* green split $\hat\phi$ (**SP**), settings BL/QB/SP/QB+SP. The
-controller is itself **one big Active-Inference agent** whose latent is the whole
-within-day queue trajectory, estimated by a rolling-window smoother; QB is that
-**smoother posterior** (a genuine inference object, not a forward guess). A
-*compliant* traveller **fuses** the shared Gaussian into its own posterior at
-decision time (precision-weighted: a confident belief pulls harder); the fusion is
-transient and never enters the traveller's smoother. Unlike extra observations,
-this channel requires an AIF controller and reaches only compliant travellers; it
-is studied at full compliance. The **Both** setting runs each channel alone and
-combined.
+**What the paper finds (ten seeds).** More information does not mean lower cost
+here. Relaying the queue raises system cost by 5.0% against BL and live queues
+raise it by 8.8%, while relaying the green split lowers it by 3.2%. The
+intersection route is uncongested at the peak only because travellers expect
+congestion there and avoid it. Told that its queue is short, they return and
+rebuild it; live queues do the same within the day, so the one-day delay of the
+relay is not the cause. The green split, in contrast, is set by the controller and
+stays true when travellers act on it. The C--D stream, which has no other route,
+carries most of the extra cost. None of the channels carries a social cost: each
+sharpens travellers' private predictions, which moves route choice towards the
+user equilibrium, not the system optimum.
 
-A per-chart "how to read" guide is appended automatically below (one entry per
-figure shown in this notebook), including which chart follows the inspect-day
-slider.
-
-A caveat the model makes explicit: both channels sharpen each traveller's
-*private* travel-time anticipation, which drives behaviour toward the **user
-equilibrium**; neither carries an externality/social term, so there is no
-guarantee that fuller information alone reaches the lowest *system* cost. Better
-anticipation can still help by reducing over-/under-reaction; read the
-value-of-information question as empirical, not assumed.
+**Belief sharing (exploratory, not in the paper).** Instead of realised values,
+the AIF controller shares its own forecast before travellers choose: its queue
+belief (QB, the posterior of its smoother) and/or its planned green split (SP). A
+compliant traveller fuses it with its own belief for that day's choice. This
+channel needs an AIF controller and runs at full compliance here. **Both** runs
+each channel alone and combined.
 """
 
 _ROBUSTNESS = r"""
-### How do the coupled agents behave under different traffic demand?
+### Robustness to demand (paper Section 5.4)
 
-This experiment fixes the AIF controller and re-runs the coupled system at
-several **traffic-demand scales**,
-multiplying the peak A--B and C--D demand by $\{0.8, 1.0, 1.2, 1.4\}$. It asks
-whether the two-layer Active Inference framework keeps coordinating rather than
-relying on a single fixed operating point as the network fills up.
+The AIF controller is re-run with the peak A--B and C--D demand scaled by 0.8,
+1.0, 1.2 and 1.4, one coloured line per level.
 
-Two views, one coloured line per demand scale:
+* **Within the day**, on a representative day after learning: the flows on the
+  intersection route $Q_\alpha$ and on the bypass $Q_\beta$, and the green split
+  $\phi_2$. As demand rises, more travellers take the bypass at the peak and the
+  split shifts with them.
+* **Across days**: the daily share of travellers on $\alpha$, the daily mean
+  green split, and the daily system cost with the controller's uncertainty about
+  it on a right axis. Each level settles to its own route split and signal policy.
 
-* **Within-day.** At a representative day after learning, the intersection-route
-  flow $Q_\alpha$, the bypass-route flow $Q_\beta$ and the controller's green
-  split $\phi_2$ across the day. As the load grows, more travellers divert to the
-  bypass at the peak while the controller allocates more green time to the
-  congested approach; the two adapt together rather than independently.
-* **Across-day.** The daily route share $P_\alpha$, the daily mean green split
-  $\phi_2$, and the daily total system cost (with the controller's cost-belief SD
-  on a right axis). Each load should re-settle to its own stable route split and
-  signal policy, with cost and controller uncertainty falling together as before.
-
-Settling here is an empirical observation for this network and the loads
-tested, not a guarantee: the paper repeats the runs over ten seeds and a wider
-range of demand (up to 1.6x) and reports the residual drift of the daily cost.
-
-A per-chart "how to read" guide is appended automatically below.
+The paper tests this beyond the runs shown. Over the last 30 days of 270
+ninety-day runs (ten seeds; demand from 0.8× to 1.6×; all information settings;
+with and without day-to-day demand variation), a linear trend in the daily cost
+was significant at the 5% level in 2 of the 230 runs with identical daily demand
+and in 4 of the 40 runs with demand variation. The median drift was 1.9% per 30
+days, against day-to-day fluctuations of about 5%. This is an empirical finding
+for this network, not a proof of stability.
 """
 
 _PERFECT_INFO = r"""
 ### The perfect information plans
 
-The perfect information baseline **PI\*** is a fixed-time plan with three
-blocks: one A--B green split $\phi_2$ for minutes 0--100, one for 100--200 and
-one for 200--300 (`aif_traffic.pi_tuning.pi_spec`). At each demand level from
-0.8x to 1.6x the paper searched for the plan with the lowest steady-state system
-cost (mean daily cost over the last 30 of 90 days). Each candidate plan was
-scored by simulating the same days with that plan, with the true demand and the
-travellers' responses to the plan. A deployed controller has neither in advance,
-so PI\* is a reference for the lowest cost a fixed plan reaches at a known
-demand level, not a controller to deploy. The stored plans are read from
-`experiments/results/chosen.json` (`aif_traffic.benchmark.tuned_table`).
+PI\* is a fixed-time plan with three blocks: one A--B green split $\phi_2$ each
+for minutes 0--100, 100--200 and 200--300 (`aif_traffic.pi_tuning.pi_spec`). For
+each demand level from 0.8× to 1.6×, the paper kept the plan with the lowest
+steady-state system cost (the mean daily cost over the last 30 of 90 days). It
+scored each candidate by simulating the same days with the true demand and the
+travellers' responses to that plan. A deployed controller has neither, so PI\* is
+a reference, not a controller to deploy. The stored plans come from
+`experiments/results/chosen.json`.
 
-**Plan search in the paper.** Coordinate descent over the three splits: the
-best constant split first, then one period at a time on a grid from 0.10 to 0.75
-in steps of 0.05, from two starting plans, followed by a refinement in steps of
-0.01. The plans found at the other demand levels are also tried at each level.
-Candidates are scored on five tuning seeds (100 to 104) of 90 days with 2000
-travellers; the benchmark then compares the tuned plans on ten other seeds.
+**The paper's search.** Coordinate descent over the three splits on a grid from
+0.10 to 0.75 in steps of 0.05, from two starting plans (the best constant split
+and a hand-picked plan), refined to steps of 0.01, with the plans found at the
+other demand levels as extra candidates. Candidates are scored on five tuning
+seeds (100 to 104) with 90 days and 2000 travellers; the benchmark then compares
+the plans on ten other seeds.
 
-**Tune now.** The live search keeps the coarse stage from one start: every
-constant split on the grid, then passes over the three periods (the full grid
-in the first pass, the two grid values on each side of the current split after
-that) until a pass changes nothing, at most three passes. It scores each plan on
-a tuning seed (default 100) with the notebook's days and travellers. The best
-constant split, the live plan and the stored plan are then compared on the
-evaluation seed (the seed under *Simulation*), which the search has not seen;
-with equal seeds the comparison is in sample. On the public server the grid step
-is 0.10 and the search stops after two passes.
+**Tune now** keeps the coarse stage from one start: every constant split on the
+grid, then passes over the three blocks (the whole grid in the first pass, the two
+grid values either side of the current split after that) until a pass changes
+nothing, at most three passes. It scores plans on a tuning seed (default 100),
+then runs the best constant split, the live plan and the stored plan on the
+evaluation seed under *Simulation*, which the search has not seen. With equal
+seeds the comparison is in sample. On the public server the grid step is 0.10
+and the search stops after two passes.
 
-**Plan transfer (exploratory, not part of the paper).** A plan tuned at one
-demand level is run at another (the test demand), next to the plan tuned at the
-test demand and the AIF controller, all on the same seed. The change in
-steady-state cost is day-paired over the last 30 days, so its confidence
+**Plan transfer (exploratory, not in the paper).** A plan tuned at one demand
+level runs at another, next to the plan tuned there and AIF, all on one seed. The
+change in steady-state cost is paired by day over the last 30 days, so its
 interval reflects day-to-day variation within one run, not variation across
 seeds.
-
-A per-chart "how to read" guide is appended automatically below.
 """
 
 _ADDENDA: dict[str, str] = {
@@ -414,11 +357,10 @@ CHART_GUIDE: dict[str, dict] = {
     "plot_demand_profile": {
         "title": "Demand profile",
         "slider": None,
-        "what": "The two demand streams over the time of day: A--B (blue) and "
-        "the exogenous C--D (orange), in veh/h.",
-        "read": "This is the model's input, identical every day; both rise to a "
-        "midday peak and A--B is the larger stream. Use the peak's position here as "
-        "the reference for when queues build in the within-day charts.",
+        "what": "The model's input: the A--B demand (blue) and the exogenous "
+        "C--D stream (orange) over the time of day, in veh/h.",
+        "read": "Both peak at midday and A--B is the larger stream; the queues in "
+        "the within-day charts build around this peak.",
     },
     "plot_signal_day": {
         "title": "Within-day queues & green split",
@@ -426,10 +368,9 @@ CHART_GUIDE: dict[str, dict] = {
         "what": "Top: within-day queues on the two signalised links, L_2 (A--B, "
         "blue) and L_6 (C--D, orange), in veh. Bottom: the green split phi_2, phi_6 "
         "they receive (the two sum to a fixed total below 1; the rest is lost time).",
-        "read": "Read the panels together: a queue grows whenever its movement's "
-        "green time (capacity) sits below its arrival rate, and drains when it sits "
-        "above. The Y-axis is fixed across all days, so a lower curve is a genuinely "
-        "lower-queue day rather than a rescaling.",
+        "read": "A queue grows while its movement's capacity (green split times "
+        "saturation flow) is below its arrival rate and drains when it is above. "
+        "The y-axis is fixed across days, so heights compare between days.",
     },
     "plot_queue_belief_day": {
         "title": "Controller belief vs realised queue",
@@ -438,10 +379,10 @@ CHART_GUIDE: dict[str, dict] = {
         "controller's belief: its smoother posterior mean (dashed) with a +/-1 sigma "
         "band.",
         "read": "The belief is the controller's estimate of a typical day after "
-        "folding this day into its window. A wide band means it is still uncertain; "
-        "the band narrows on later days as the window fills. Where the dashed line "
-        "sits away from the solid line, the typical-day estimate differs from this "
-        "particular day. The Y-axis is fixed across days.",
+        "adding this day to its smoother. A wide band is an uncertain estimate; it "
+        "narrows as evidence accumulates. A gap between the dashed and solid lines "
+        "is where this day differed from the typical day. The y-axis is fixed "
+        "across days.",
     },
     "plot_route_flows": {
         "title": "Per-route traveller flow",
@@ -487,8 +428,8 @@ CHART_GUIDE: dict[str, dict] = {
         "title": "Daily system cost",
         "slider": None,
         "what": "Total daily system cost (summed travel time, veh-min) against day.",
-        "read": "One point per day. A downward trend means the coupled system is "
-        "settling into a cheaper state; a flat line means it has converged.",
+        "read": "One point per day. A downward trend is the coupled system "
+        "settling into a cheaper state; a flat line is a settled system.",
     },
     "plot_route_share_over_days": {
         "title": "Route share over days",
@@ -507,9 +448,8 @@ CHART_GUIDE: dict[str, dict] = {
         "logarithmic axis when the controllers differ by more than a factor of "
         "five; with more than four controllers the legend uses the abbreviations "
         "(FT1, PI*, RF*, MP, RW*, AC, AIF, ...).",
-        "read": "Compare the lines within each panel. Lower cost and lower peak "
-        "queue are better, and lower variation means a steadier signal; read the "
-        "cost/queue panels together with the variation panel.",
+        "read": "Lower cost and lower peak queue are better; lower variation is a "
+        "steadier signal.",
     },
     "plot_green_split_heatmaps_by_controller": {
         "title": "Green split by controller",
@@ -532,9 +472,9 @@ CHART_GUIDE: dict[str, dict] = {
         "queue, and traveller belief uncertainty over the intersection travel "
         "time (some views swap the last panel for the daily mean green split "
         "phi_2).",
-        "read": "Each variant is one line (the colour ramp follows the sweep order). "
-        "Compare lines within a panel across days; the belief-uncertainty panel "
-        "shows how sure travellers are about the intersection travel time.",
+        "read": "The colour ramp follows the sweep order. In the last panel a "
+        "lower line means travellers are more certain about the intersection "
+        "travel time.",
     },
     "plot_belief_sd_sweep": {
         "title": "Belief uncertainty by setting",
@@ -545,26 +485,21 @@ CHART_GUIDE: dict[str, dict] = {
         "TT_alpha, and (b) the controller's posterior SD on its believed daily "
         "junction queueing delay on L_2 and L_6 (its system-cost belief SD, in "
         "veh-min).",
-        "read": "Falling curves mean that agent layer is getting surer of that "
-        "quantity. Compare each variant with the baseline on both panels: a "
-        "setting can sharpen one layer's belief while widening the other's, so "
-        "read (a) and (b) together rather than as a single value-of-information "
-        "score.",
+        "read": "A falling curve is a layer becoming more certain. Compare each "
+        "setting with the baseline on both panels: a setting can sharpen one "
+        "layer's belief and widen the other's.",
     },
     "plot_communication_cost": {
         "title": "System cost by setting",
         "slider": None,
-        "what": "Two panels for the communication settings (BL/CG/SN/CG+SN/LC/LC+SN, "
-        "palette colours + dash patterns): (a) the daily total system cost over "
-        "the run, with the steady-state window (the last days the summary "
-        "averages) shaded; (b) a bar chart of the post-convergence mean daily "
-        "cost per setting with a +/- 1 SD error bar, the mean and SD annotated on "
-        "each bar and a dashed line drawn at the baseline (BL) mean.",
-        "read": "Panel (a) shows how noisy or stable each setting's cost is day to "
-        "day; a flatter line is a steadier setting. In panel (b) a shorter bar is "
-        "a lower average cost and a shorter error bar is smaller day-to-day "
-        "variation; a bar below the dashed baseline line beats the baseline mean, "
-        "one above it does not.",
+        "what": "Two panels, one colour and dash pattern per information setting "
+        "(BL/CG/SN/CG+SN/LC/LC+SN): (a) the daily system cost over the run, with "
+        "the steady-state window shaded; (b) the mean daily cost in that window "
+        "per setting, with a +/- 1 SD error bar, the values on each bar and a "
+        "dashed line at the BL mean.",
+        "read": "In (a) a flatter line is a steadier cost. In (b) a bar below the "
+        "dashed line is cheaper than BL on average, and a shorter error bar is "
+        "less day-to-day variation.",
     },
     "plot_change_vs_reference": {
         "title": "Change against the reference: who pays",
@@ -700,9 +635,8 @@ CHART_GUIDE: dict[str, dict] = {
         "slider": None,
         "what": "An animation, one frame per day, of the within-day queues (L_2, "
         "L_6) and the green split; axis limits are fixed across frames.",
-        "read": "Play it to watch the within-day profile change day by day; because "
-        "the axes are fixed, shrinking curves mean genuinely smaller queues over the "
-        "run.",
+        "read": "Play it to watch the within-day profile change from day to day; "
+        "the axes are fixed, so shrinking curves are shrinking queues.",
     },
     "animate_route_flows": {
         "title": "Within-day traveller-flow animation",
@@ -721,10 +655,10 @@ CHART_GUIDE: dict[str, dict] = {
         "what": "An animation, one frame per time of day within the inspected day, "
         "of the seven-link network graph; each link is coloured by traveller flow "
         "(or queue) and labelled with flow, queue and the green split.",
-        "read": "Play it to watch the flow (or congestion) wave build up and clear "
-        "across the junction over the day; the colour scale is fixed across frames "
-        "and days, so brighter links mean genuinely more of the metric. The "
-        "inspect-day slider re-points the animation at another day.",
+        "read": "Play it to watch the flow (or queue) build up and clear across "
+        "the junction during the day. The colour scale is fixed across frames and "
+        "days, so a brighter link carries more of the metric. The inspect-day "
+        "slider re-points the animation at another day.",
     },
     "animate_controller_comparison": {
         "title": "Controller comparison animation",
@@ -751,26 +685,23 @@ CHART_GUIDE: dict[str, dict] = {
     "plot_belief_reality_queues": {
         "title": "Belief vs realised queue",
         "slider": "day",
-        "what": "Rows are the route-carrying links (L_2, L_5, L_6); columns are the "
-        "inspected day(s): the paper figure shows the first, middle, and last "
-        "recorded day so the beliefs sharpening over days is visible, while the "
-        "notebook's day slider re-points a single-day view. Each panel: the "
-        "realised within-day queue (solid) and, on the signalised L_2/L_6, the "
-        "controller's queue belief (dashed mean + band; it holds no belief over "
-        "the unsignalised bypass L_5). On L_2 and L_5, the queue belief of the "
-        "traveller route that traverses the link (alpha and beta) is a dotted "
-        "line + band with markers: each A--B traveller that took the route "
-        "placed at the minute it meets the queue (its arrival minute), agents in "
-        "a minute averaged, the band their across-agent spread. L_6 (exogenous "
-        "C--D) shows the controller only.",
-        "read": "Where the belief lines/bands sit on the realised curve, that agent "
-        "type has a consistent picture of the queue. Across columns (days) the "
-        "belief closes onto the realised queue as it is learned. The traveller line "
-        "forms a within-day profile because travellers departing at different "
-        "minutes meet and learn different queues; the band width is how much they "
-        "disagree, and the markers show which minutes had takers of that route "
-        "(sparse at the peak on L_2). L_6 shows the controller alone. Rows share a "
-        "y-axis so the days are directly comparable.",
+        "what": "Rows are the links that carry a route (L_2, L_5, L_6); columns "
+        "are the inspected days (the paper figure shows the first, middle and "
+        "last day; the notebook's day slider picks one). Each panel shows the "
+        "realised within-day queue (solid). On the signalised L_2 and L_6 it adds "
+        "the controller's queue belief (dashed mean and band); the controller has "
+        "no belief about the bypass L_5. On L_2 and L_5 it adds the belief of the "
+        "travellers on the route through that link (alpha, beta): a dotted line "
+        "and band with markers, each traveller placed at the minute it reaches "
+        "the queue, averaged per minute, the band their spread. L_6 carries the "
+        "exogenous C--D stream, so it shows the controller only.",
+        "read": "Where a belief sits on the realised curve, that agent has a "
+        "consistent picture of the queue; across the columns the beliefs close in "
+        "on it. The traveller line has a within-day shape because travellers who "
+        "depart at different minutes meet different queues. A wide band means "
+        "they disagree, and missing markers are minutes when nobody took the "
+        "route (often the peak on L_2). Rows share a y-axis, so the days compare "
+        "directly.",
     },
     "plot_coupled_within_day": {
         "title": "Coupled within-day: flow & green split",
@@ -779,10 +710,10 @@ CHART_GUIDE: dict[str, dict] = {
         "within-day traveller flow on the intersection route alpha (blue) and "
         "bypass beta (green). Bottom: the controller's green split phi_2: "
         "realised (solid) vs planned/believed (dots).",
-        "read": "Read with the travel-time belief chart: it shows the *controller* "
-        "half of the coupled decision, day by day across the columns. Where "
-        "realised and believed phi_2 diverge, the controller reacted within the "
-        "day to queues that differed from its typical-day belief.",
+        "read": "The controller's half of the coupled decision; the travel-time "
+        "chart above is the travellers' half. Where the realised and believed "
+        "phi_2 differ, the controller reacted to queues that differed from its "
+        "typical-day belief.",
     },
     "plot_co_adaptation": {
         "title": "Day-to-day co-adaptation",
@@ -792,10 +723,9 @@ CHART_GUIDE: dict[str, dict] = {
         "(day x time-of-day), with their colourbars on top; (b) total system cost "
         "(full width), with the controller's cost-belief SD as a red dashed line "
         "on a right axis when recorded.",
-        "read": "Scan the heatmaps left-to-right to see the daily route-choice and "
-        "signal patterns settle, and read (b) to see whether system cost falls "
-        "while the controller's uncertainty (red dashed) shrinks. Together they "
-        "show the two layers co-adapting over days.",
+        "read": "Scan the heatmaps from left to right to see whether the daily "
+        "route-choice and signal patterns settle, and read (b) for whether the "
+        "system cost falls as the controller's uncertainty (red dashed) shrinks.",
     },
     "plot_learning_uncertainty": {
         "title": "Learning uncertainty over days",
@@ -804,9 +734,8 @@ CHART_GUIDE: dict[str, dict] = {
         "(blue) and TT_beta (green). Bottom: the controller's learned queue "
         "observation-noise SD per movement (L_2, L_6). (Its cost-belief SD is "
         "shown in the co-adaptation figure's system-cost panel.)",
-        "read": "Falling curves mean the agents are getting surer. The top panel is "
-        "traveller uncertainty, the bottom controller uncertainty; compare how fast "
-        "each layer's confidence grows over the run.",
+        "read": "A falling curve is an agent becoming more certain; compare how "
+        "fast the two layers get there.",
     },
     "plot_within_day_by_setting": {
         "title": "Within-day belief vs reality by setting",
@@ -815,10 +744,9 @@ CHART_GUIDE: dict[str, dict] = {
         "realised within-day travel time on the intersection route (line) vs the "
         "travellers' mean predictive-TT belief (dots), a few learning days "
         "overlaid as a shade gradient.",
-        "read": "Compare panels: the setting whose belief dots sit closest to the "
-        "realised line is the one that best resolves travellers' uncertainty about "
-        "what they will actually face. Darker (later) days should track the line "
-        "more tightly as learning proceeds.",
+        "read": "The closer the dots sit to the line, the better travellers "
+        "predict the travel time they meet under that setting. Darker shades are "
+        "later days.",
     },
     "plot_within_day_by_demand": {
         "title": "Within-day adaptation by demand",
@@ -840,10 +768,10 @@ CHART_GUIDE: dict[str, dict] = {
         "phi_2, and (c) the daily total system cost (left axis) with the "
         "controller's cost-belief SD (dashed, matching colour) on a shared right "
         "axis.",
-        "read": "Read each scale's line across days: a route share and green split "
-        "that flatten out mean the coupled system re-settled at that load, and on "
-        "(c) a falling cost tracked by a falling dashed SD means cost and "
-        "controller uncertainty shrink together as before.",
+        "read": "A route share and green split that flatten out mean the coupled "
+        "system has settled at that demand. In (c), a solid line falling together "
+        "with its dashed line is cost and controller uncertainty shrinking "
+        "together.",
     },
 }
 
@@ -916,9 +844,8 @@ TABLE_GUIDE: dict[str, dict] = {
         "their day-to-day std) for this single run: system cost, peak queue "
         "L_2+L_5+L_6, intersection share P_alpha, green-split variation, and the "
         "traveller / controller belief SDs.",
-        "read": "The numbers behind the day-series charts above: `mean` is the "
-        "level the run settles at, `std` how much it still wobbles day to day "
-        "(smaller = more converged).",
+        "read": "`mean` is the level the run settles at and `std` how much it "
+        "still varies from day to day.",
     },
     "controller_summary": {
         "title": "Controller summary",
@@ -927,9 +854,8 @@ TABLE_GUIDE: dict[str, dict] = {
         "in percent, `dSC_vs_PI_pct`), the green-split variation (mean and std, "
         "signal stability), the mean daily peak queue L_2+L_5+L_6, and the mean "
         "daily peak on the C--D movement L_6.",
-        "read": "Compare controllers row by row: lower `mean_SC` is cheaper, "
-        "lower `*_signal_variation` is a steadier signal, lower peak-queue "
-        "columns mean less congestion. Pairs with the controller-metrics chart.",
+        "read": "Lower `mean_SC` is cheaper, lower `*_signal_variation` a "
+        "steadier signal and lower peak-queue columns less congestion.",
     },
     "paper_benchmark_nominal": {
         "title": "Paper results at nominal demand (ten seeds)",
@@ -1001,18 +927,17 @@ TABLE_GUIDE: dict[str, dict] = {
         "what": "One row per information setting (BL/CG/SN/CG+SN/LC/LC+SN): mean system "
         "cost and its change vs the baseline (%), the traveller belief SD on "
         "TT_alpha and TT_beta (uncertainty), and the mean intersection share.",
-        "read": "Lower `mean_SC` / more-negative `dSC_vs_BL_pct` is better; lower "
-        "`belief_SD_*` means sharper beliefs. Read against the sweep chart to see "
-        "which channel helps cost vs which sharpens beliefs.",
+        "read": "Lower `mean_SC` and a more negative `dSC_vs_BL_pct` are cheaper; "
+        "lower `belief_SD_*` is a sharper belief. A setting can sharpen beliefs "
+        "without lowering cost.",
     },
     "communication_cost_table": {
         "title": "Communication system-cost summary",
         "what": "One row per information setting (BL/CG/SN/CG+SN/LC/LC+SN): the average, "
         "best (lowest), worst (highest) and standard deviation of the daily "
         "system cost over the steady-state window.",
-        "read": "The numbers behind the day-by-day cost curves: lower `mean_SC` is "
-        "cheaper on average, a smaller gap between `best_SC` and `worst_SC` (and a "
-        "smaller `std_SC`) is a steadier day-to-day cost.",
+        "read": "Lower `mean_SC` is cheaper on average; a smaller gap between "
+        "`best_SC` and `worst_SC`, or a smaller `std_SC`, is a steadier cost.",
     },
 }
 

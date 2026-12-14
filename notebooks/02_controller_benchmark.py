@@ -1,14 +1,12 @@
-"""Experiment 2: Controller benchmark comparison.
+"""Experiment 2: controller benchmark (paper Section 5.5).
 
-Runs the same network and demand under the controllers of the paper's benchmark
-(Section 5.5): three constant fixed-time plans (FT1, FT2, FT3), the perfect
-information baseline (PI*), reactive feedback with the paper gain and with a
-tuned gain (RF, RF*), cycle-based max pressure (MP), real-time Webster (RW*),
-anticipatory control (AC) and the Active Inference controller (AIF). It compares
-the most relevant outcomes: total system cost, who carries it, queues, and how
-steadily each controller drives the green split. Scalar day-series are overlaid
-on one chart; the green-split policy is shown one panel per controller. The
-paper's ten-seed tables are rebuilt from the committed run summaries at the end.
+The same network and demand under each controller of the paper's benchmark:
+fixed-time plans FT1 to FT3, the perfect information baseline PI*, reactive
+feedback with the paper's and a tuned gain (RF, RF*), cycle-based max pressure
+(MP), real-time Webster (RW*), anticipatory control (AC) and the Active
+Inference controller (AIF). The charts compare system cost, who pays it, queues
+and how steadily each controller sets the split; the paper's ten-seed tables are
+rebuilt from the committed runs at the end.
 """
 
 import marimo
@@ -28,29 +26,22 @@ def _():
 def _(mo):
     mo.md(
         r"""
-        # Experiment 2: Controller benchmark comparison
+        # Experiment 2: Controller benchmark
 
-        The same network and demand under the controllers of the paper's
-        benchmark, swapping only the control strategy:
+        *Paper Section 5.5.* The same network and demand under each benchmark
+        controller; only the signal controller changes. FT1 to FT3 are fixed-time plans.
+        PI\*, the perfect information baseline, is a three-block plan chosen by
+        replaying the same days, a reference no deployable controller can match. RF,
+        RF\*, MP, RW\* and AC are adaptive benchmarks, and AIF is the Active Inference
+        controller. The last section describes each one.
 
-        * **FT1, FT2, FT3**: constant fixed-time plans that give the A--B
-          movement a split of $0.45$, $0.28$ and $0.65$;
-        * **PI\***: the perfect information baseline, the best constant or
-          three-block fixed-time plan, chosen by replaying the same day for every
-          candidate plan with the true demand and the travellers' responses. No
-          deployable controller has that information, so PI\* is the reference
-          for the lowest cost a fixed plan can attain, not a deployable benchmark;
-        * **RF** and **RF\***: reactive (SCOOT-like) queue feedback with the
-          paper gain and with a gain tuned for the demand level;
-        * **MP**: cycle-based max pressure; **RW\***: real-time Webster with a
-          tuned arrival window;
-        * **AC**: anticipatory (predictive) control; **AIF**: the Active
-          Inference controller.
+        In the paper (ten seeds), AIF is cheaper than every adaptive benchmark at every
+        demand level and costs 1 to 10% more than PI\*. Most of the benchmarks' extra
+        cost falls on the C--D stream, which has no other route; watch the *who pays*
+        chart. One seed runs here; the paper's tables are rebuilt at the bottom of the
+        page.
 
-        Pick the controllers, set the parameters, click **Run**, and read the
-        comparison below. One seed is run here; the paper averages ten, and its
-        tables are rebuilt at the bottom of this page from the committed run
-        summaries.
+        Pick the controllers, set the parameters and click **Run**.
         """
     )
     return
@@ -414,13 +405,11 @@ def _(mo):
         r"""
         ### Paper results (ten seeds)
 
-        The two tables below are the paper's benchmark tables, rebuilt from the
-        committed summaries of the cached multi-seed runs (ten evaluation seeds,
-        last 30 of 90 days; AC and AIF forecast from the previous day's inflows;
-        starred settings tuned per demand level on five separate seeds). Both
-        report each controller relative to the perfect information baseline PI\*,
-        the lowest cost a fixed plan attains. They do not depend on the controls
-        above.
+        The paper's two benchmark tables, rebuilt from the committed summaries of the
+        multi-seed runs: ten evaluation seeds, the last 30 of 90 days, AC and AIF
+        forecasting from the previous day's inflows, and starred settings tuned per
+        demand level on five other seeds. Both report each controller against PI\*. They
+        do not depend on the controls above.
         """
     )
     return

@@ -1,11 +1,11 @@
-"""Experiment 4: Perfect information plans.
+"""Experiment 4: perfect information plans.
 
 The perfect information baseline (PI*) of the paper's benchmark is a three-block
-fixed-time plan tuned at each demand level by simulating every candidate plan
+fixed-time plan, tuned at each demand level by simulating every candidate plan
 with the true demand and the travellers' responses. This notebook shows the
-stored plans, runs PI* against the Active Inference controller (AIF) at one
-level, runs a plan tuned at one demand level at another (exploratory, not part of
-the paper), and repeats a reduced version of the plan search live.
+stored plans, runs PI* against AIF at one level, runs a plan tuned at one demand
+level at another (exploratory, not in the paper), and repeats a reduced version
+of the plan search live.
 """
 
 import marimo
@@ -27,31 +27,25 @@ def _(mo):
         r"""
         # Experiment 4: Perfect information plans
 
-        The paper compares every controller with the perfect information
-        baseline **PI\***. PI\* is a fixed-time plan with three blocks: one A--B
-        green split for minutes 0--100, one for 100--200 and one for 200--300. At
-        each demand level from 0.8× to 1.6× the nominal peak demand, the paper
-        keeps the plan with the lowest steady-state system cost. It scores a
-        candidate plan by simulating the same days with that plan, using the true
-        demand and the travellers' responses to the plan. A deployed controller
-        knows neither in advance, so PI\* is a reference for the lowest cost a
-        fixed plan reaches at a known demand level, not a controller one could
-        deploy.
+        The paper reports every controller against the perfect information baseline
+        **PI\***: a fixed-time plan with one A--B green split for each third of the day
+        (minutes 0--100, 100--200, 200--300). At each demand level from 0.8× to 1.6× the
+        paper kept the plan with the lowest steady-state cost, scoring each candidate by
+        replaying the same days with the true demand and the travellers' responses to
+        that plan. No deployed controller knows either in advance, so PI\* marks the
+        lowest cost a fixed plan can reach at a known demand.
 
-        This notebook looks at the plans themselves, in four steps:
+        This notebook looks at the plans themselves:
 
         1. the stored plans and how they change with demand;
-        2. PI\* against the Active Inference controller (AIF) at one demand
-           level, with the charts of Experiment 2;
-        3. a plan tuned at one demand level run at another
-           (**exploratory, not part of the paper**);
-        4. **Tune now**: a reduced live version of the plan search, whose plan
-           can replace the stored one in step 3.
+        2. PI\* against AIF at one demand level;
+        3. a plan tuned at one demand, run at another (**exploratory, not in the
+           paper**);
+        4. **Tune now**, a reduced live plan search whose plan can replace the stored
+           one in step 3.
 
-        Each run uses one seed. The paper tunes the plans on five seeds and
-        compares the controllers on ten other seeds; **Tune now** likewise
-        searches on a tuning seed and compares the plans on the seed under
-        *Simulation*.
+        Each run uses one seed. The paper tunes on five seeds and compares on ten
+        others; **Tune now** likewise tunes on one seed and compares on another.
         """
     )
     return
@@ -258,12 +252,11 @@ def _(AIFControllerSpec, AnticipatoryControllerSpec, Params, PopulationParams,
 @app.cell
 def _(mo):
     mo.md(
-        r"""
+        """
         ## 1. The stored plans
 
-        The plans below were found by the paper's search at each demand level
-        and are the PI\* plans of its benchmark tables. They do not depend on
-        the controls above.
+        The plans the paper's search found at each demand level, as used in its
+        benchmark tables. They do not depend on the controls above.
         """
     )
     return
@@ -288,9 +281,8 @@ def _(mo):
         r"""
         ## 2. PI\* against AIF at one demand level
 
-        PI\* runs the stored plan for the chosen level and AIF runs at the same
-        demand, with the simulation settings above. The charts are those of
-        Experiment 2 for the two controllers.
+        The stored plan for the chosen level against AIF at the same demand, with the
+        simulation settings above and the charts of Experiment 2.
         """
     )
     return
@@ -375,11 +367,12 @@ def _(mo):
         r"""
         ## 3. A plan tuned at one demand, run at another
 
-        PI\* is tuned at the demand it then meets. Here the plan tuned at the
-        **tuning demand** (TP) runs at a **test demand**, next to the plan tuned
-        at the test demand (PI\*, when the test demand is a stored level) and
-        AIF, on the same seed and settings. **Sweep test demands** runs TP at
-        every stored level and plots its cost relative to AIF and to PI\*.
+        PI\* always meets the demand it was tuned for. Here the plan tuned at the
+        **tuning demand** (TP) runs at a **test demand**, next to the plan tuned at the
+        test demand (PI\*, when one is stored) and AIF, all on the same seed and
+        settings. The gap between TP and PI\* is what a fixed plan loses when demand
+        moves away from the level it was tuned for; AIF runs with the same settings at
+        every level. **Sweep test demands** runs TP at every stored level.
         """
     )
     return
@@ -574,33 +567,26 @@ def _(pi_sweep_table, sweep_changes, table_block):
 @app.cell
 def _(mo):
     mo.md(
-        r"""
+        """
         ## 4. Tune now
 
-        **Tune now** repeats a reduced version of the paper's plan search at the
-        tuning demand of section 3, with the simulation settings at the top of
-        the page. It first runs every constant plan on a grid of splits from
-        0.10 to 0.75 and starts from the cheapest. It then changes one block at
-        a time: in the first pass each split tries every grid value, in later
-        passes the two grid values on each side of its current value. A split
-        changes only when the plan gets cheaper, and the search stops after a
-        pass that changes nothing, at most three passes. Each plan is scored by
-        its mean system cost over the last 30 recorded days on the **tuning
-        seed**. The best constant split, the live plan and the stored plan for
-        the tuning demand are then run on the seed under *Simulation* (the
-        evaluation seed), which the search has not seen.
+        **Tune now** reruns a reduced version of the paper's plan search at the tuning
+        demand of section 3, with the simulation settings at the top. It tries every
+        constant split on a grid from 0.10 to 0.75 and starts from the cheapest. It then
+        changes one block at a time and keeps a change only if the plan gets cheaper:
+        every grid value in the first pass, the two values either side of the current
+        split after that, until a pass changes nothing (at most three passes). Plans are
+        scored by their mean system cost over the last 30 days on the **tuning seed**.
+        The best constant split, the live plan and the stored plan are then run on the
+        evaluation seed under *Simulation*, which the search has not seen.
 
-        The paper's search is larger in five ways. It scores the candidate plans
-        on five tuning seeds (100 to 104), each with 90 days and 2000
-        travellers. It starts from two plans, the best constant split and a
-        hand-picked plan. It refines the splits in steps of 0.01. At each level
-        it also tries the plans found at the other levels. And it compares the
-        tuned plans on ten other seeds, where here the comparison uses one. If
-        the tuning seed equals the evaluation seed, the comparison is in sample:
-        the live plan is fitted to the days it is judged on.
+        The paper's search is larger: five tuning seeds of 90 days with 2000
+        travellers, a second starting plan, refinement to steps of 0.01, the plans of
+        the other demand levels as candidates, and ten evaluation seeds. If the tuning
+        seed equals the evaluation seed, the comparison is in sample.
 
-        Set the transferred plan in section 3 to *plan from Tune now* to run the
-        live plan in place of the stored one.
+        To run the live plan in section 3, set the transferred plan to *plan from Tune
+        now*.
         """
     )
     return

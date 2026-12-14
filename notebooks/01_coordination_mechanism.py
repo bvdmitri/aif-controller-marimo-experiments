@@ -1,12 +1,10 @@
-"""Experiment 1: Understanding the coordination mechanism.
+"""Experiment 1: how the two layers coordinate (paper Section 5.2).
 
-Fixes the **AIF signal controller** and a single traveller population, and shows
-how the two layers **co-adapt** through the shared network with no external
-coordination signal. The single run shows the coupled traveller/controller
-adaptation within a day (route flows, believed vs realised travel time and queue,
+The AIF signal controller and one traveller population share the network with
+no information channel between them. One run shows how they adapt to each other
+within a day (route flows, believed and realised travel times and queues, the
 green split) and across days (route shares, green-split policy, system cost and
-belief uncertainty converging together). This establishes the behavioural
-baseline for Experiments 2 and 3.
+belief uncertainty).
 """
 
 import marimo
@@ -25,19 +23,18 @@ def _():
 @app.cell
 def _(mo):
     mo.md(
-        r"""
-        # Experiment 1: Understanding the coordination mechanism
+        """
+        # Experiment 1: How the two layers coordinate
 
-        The AIF signal controller and a single traveller population are fixed;
-        this experiment shows how the two layers **co-adapt** through the shared
-        network, with no external coordination signal.
+        *Paper Section 5.2.* The AIF controller and one traveller population share the
+        network, with no information channel between them: they interact only through
+        the queues. Within a day, watch the controller shift green as queues build and
+        the travellers move between the intersection and the bypass. Across days, watch
+        both settle: route shares and the green-split policy stop changing, and the
+        system cost falls together with the controller's uncertainty. The paper shows
+        one such run, with seed 42 (the default here).
 
-        The single run below shows the coupled adaptation within a day (route
-        flows, believed vs realised travel time and queue, the green split) and
-        across days (route shares and the controller's green-split policy
-        stabilising as system cost and belief uncertainty fall together).
-
-        Set the parameters, click **Run**, and read the charts below.
+        Set the parameters, click **Run**, and read the charts from the top.
         """
     )
     return
