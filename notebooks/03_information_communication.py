@@ -1,23 +1,18 @@
-"""Experiment 3: System information communication.
+"""Experiment 3: information for travellers (paper Section 5.3).
 
-Fixes the signal controller and a single traveller population, and varies only
-**what information travellers receive about the network** before/after they
-choose. The ``communication mechanism`` dropdown selects which channel is swept:
+The controller and the traveller population are fixed; only what travellers
+learn about the network changes. The ``communication mechanism`` dropdown picks
+the channel:
 
-* **Extra observations** (default): travellers natively see only the route
-  they took; the controller relays the *true realised* route congestion (**CG**,
-  queue ``L_r``) and/or signal green split (**SN**, ``phi_r``) of the routes they
-  did *not* take, folded into their end-of-day belief update. Settings
-  BL/CG/SN/CG+SN. Works with any controller and reaches every traveller.
-* **Belief sharing**: the AIF controller shares its own forward-predicted
-  belief: its queue belief (**QB**, ``N(L_hat, var)``) and/or planned green split
-  (**SP**). A compliant traveller fuses that Gaussian into its posterior at
-  decision time (transient, never entering the smoother). Settings BL/QB/SP/QB+SP,
-  run at full compliance.
+* **Extra observations** (default, the paper's experiment): after the day, the
+  realised queue (CG) and/or green split (SN) of the route a traveller did not
+  take; or the live queues of both routes just before departure (LC, LC+SN),
+  for that day's choice only. Settings BL/CG/SN/CG+SN/LC/LC+SN.
+* **Belief sharing** (exploratory): the AIF controller's own forecast, its queue
+  belief (QB) and/or planned split (SP), fused by compliant travellers at
+  decision time. Settings BL/QB/SP/QB+SP at full compliance.
 * **Both**: each channel alone and combined (BL/CG+SN/QB+SP/CG+SN+QB+SP).
-* **Disable**: the no-information baseline only.
-
-The notebook runs the selected settings and overlays the outcomes.
+* **Disable**: BL only.
 """
 
 import marimo
@@ -37,25 +32,24 @@ def _():
 def _(mo):
     mo.md(
         r"""
-        # Experiment 3: System information communication
+        # Experiment 3: Information for travellers
 
-        The controller and the traveller population are fixed; we vary only
-        **what information travellers receive about the network**. Pick the
-        channel with the **communication mechanism** dropdown:
+        *Paper Section 5.3.* The controller and the traveller population are fixed;
+        only what travellers learn about the network changes. In the default channel the
+        controller relays, after the day, the realised queue (CG) and/or green split
+        (SN) of the route a traveller did not take, or shows every traveller the current
+        queues just before departure (LC, LC+SN). BL relays nothing.
 
-        * **Extra observations** (default): travellers see only the route they
-          took, so the controller relays the *true realised* congestion (**CG**,
-          queue $L_r$) and/or signal split (**SN**, $\phi_r$) of the routes they
-          did *not* take, folded into their end-of-day belief update. This works
-          with any controller and reaches everyone.
-        * **Belief sharing**: the AIF controller shares its own forecast belief
-          ($\mathcal N(\hat L,\widehat{\mathrm{var}})$, **QB**) and/or planned
-          split ($\hat\phi$, **SP**); a compliant traveller *fuses* it into its
-          posterior to decide (transient, never entering its smoother).
+        In the paper (ten seeds), more information does not mean lower cost. Relaying
+        the queue raises the system cost by 5.0% and live queues raise it by 8.8%, while
+        relaying the green split lowers it by 3.2%. The intersection route is quiet at
+        the peak only because travellers expect it to be busy; tell them it is quiet and
+        they come back. Watch the share of travellers on $\alpha$ under CG and LC, and
+        which stream pays in the *who pays* chart.
 
-        Set the parameters, click **Run**, and read the overlay below. The
-        question is whether richer information gives more stable route choice and
-        lower system cost.
+        The *communication mechanism* dropdown can also run belief sharing, in which the
+        AIF controller shares its own forecast (exploratory, not in the paper). Set the
+        parameters, click **Run**, and read the overlay below.
         """
     )
     return
@@ -85,6 +79,7 @@ def _():
         communication_summary_table,
         figure_placeholder,
         plot_belief_sd_sweep,
+        plot_change_vs_reference,
         plot_communication_cost,
         plot_day_overview_grid,
         plot_queue_belief_day,
@@ -112,6 +107,7 @@ def _():
         nc,
         notebook_explainer,
         plot_belief_sd_sweep,
+        plot_change_vs_reference,
         plot_communication_cost,
         plot_day_overview_grid,
         plot_queue_belief_day,
@@ -282,6 +278,10 @@ def _(
                 "CG": _base.with_extra_observations(_CG),
                 "SN": _base.with_extra_observations(_SN),
                 "CG+SN": _base.with_extra_observations(_CG, _SN),
+                # Live congestion: the current queues of both routes, seen just
+                # before departure (within-day, not stored in the smoother).
+                "LC": _base.with_extra_observations().with_realtime(True),
+                "LC+SN": _base.with_extra_observations(_SN).with_realtime(True),
             }
         results_by_setting = {}
         sweep_params = _base
@@ -299,7 +299,7 @@ def _(
 
 @app.cell
 def _(figure_block, figure_placeholder, plot_sweep_metrics, results_by_setting):
-    # 2x2 grid layout (Xue's Experiment-3 Figure 1).
+    # 2x2 grid layout of the sweep overlay.
     fig_comm = (
         figure_placeholder("Communication settings overlay")
         if results_by_setting is None
@@ -312,8 +312,8 @@ def _(figure_block, figure_placeholder, plot_sweep_metrics, results_by_setting):
 @app.cell
 def _(figure_block, figure_placeholder, plot_belief_sd_sweep,
       results_by_setting):
-    # The value-of-information readout: traveller belief SD on TT_alpha /
-    # TT_beta / phi_alpha per setting (Xue's Experiment-3 uncertainty figure).
+    # The value-of-information readout: traveller belief SD on TT_alpha and the
+    # controller's belief SD per setting (the paper's belief-uncertainty figure).
     fig_belief_sd = (
         figure_placeholder("Belief uncertainty by setting")
         if results_by_setting is None
@@ -327,13 +327,28 @@ def _(figure_block, figure_placeholder, plot_belief_sd_sweep,
 def _(figure_block, figure_placeholder, plot_communication_cost,
       results_by_setting):
     # Total system cost per setting: the daily trend plus post-convergence
-    # mean +/- SD bars (the paper's Figure 8, replacing the placeholder chart).
+    # mean +/- SD bars; with the change chart below it covers the paper's
+    # system-cost-by-setting figure.
     fig_comm_cost = (
         figure_placeholder("System cost by setting")
         if results_by_setting is None
         else plot_communication_cost(results_by_setting)
     )
     figure_block("plot_communication_cost", fig_comm_cost)
+    return
+
+
+@app.cell
+def _(figure_block, figure_placeholder, plot_change_vs_reference,
+      results_by_setting):
+    # Who pays: change against the baseline in system cost and in the A-B and
+    # C-D travel times, day-paired over the steady-state window.
+    fig_change = (
+        figure_placeholder("Change against the baseline")
+        if results_by_setting is None or "BL" not in results_by_setting
+        else plot_change_vs_reference(results_by_setting, "BL")
+    )
+    figure_block("plot_change_vs_reference", fig_change)
     return
 
 
@@ -375,7 +390,7 @@ def _(figure_block, figure_placeholder, plot_within_day_by_setting,
 @app.cell
 def _(day_sel, figure_block, figure_placeholder, mo,
       plot_within_day_communication, results_by_setting, sweep_params):
-    # Xue's within-day communication grid: realised vs believed travel times
+    # Within-day communication grid: realised vs believed travel times
     # (travellers, routes alpha/beta) and queues (controller, L2/L6), one line
     # per setting, for the inspected day.
     fig_wd_comm = (
@@ -395,13 +410,11 @@ def _(day_sel, figure_block, figure_placeholder, mo,
 def _(mo):
     mo.md(
         r"""
-        ### What the controller believes vs what actually happened
+        ### Controller belief against the realised queue
 
-        The AIF controller maintains a rolling-window smoother posterior over the
-        within-day queue. Below, for one chosen setting and day, that belief
-        (mean $\pm 1\sigma$) is overlaid on the day's realised queue, so you can
-        read the controller's estimate against reality (and, under belief sharing,
-        *what gets broadcast*).
+        For one setting and day: the AIF controller's posterior over the within-day
+        queue (mean $\pm 1\sigma$) drawn over that day's realised queue. Under belief
+        sharing, this posterior is what the controller broadcasts.
         """
     )
     return
@@ -471,13 +484,14 @@ def _(day_sel, figure_block, figure_placeholder, mo, plot_queue_belief_day,
 def _(mo):
     mo.md(
         r"""
-        ### Route-choice patterns within the day
+        ### When travellers take the intersection
 
-        The overlay above shows *what* each setting converges to; the heatmaps
-        below show *when within the day* travellers pick the intersection route
-        $\alpha$ (share $P_\alpha$ over day $\times$ time-of-day), one column per
-        setting. Richer information should settle the pattern faster across the
-        learning days and reduce the mid-day diversion swing.
+        The overlay above shows where each setting settles; these heatmaps show when
+        within the day travellers take the intersection route $\alpha$ (share
+        $P_\alpha$ over day $\times$ time of day), one column per setting, followed by
+        the same view of the queue $L_2$. Compare each setting with BL: a pattern that
+        keeps shifting, or a peak queue that grows, means the information makes
+        travellers switch together.
         """
     )
     return

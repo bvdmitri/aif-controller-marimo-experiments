@@ -22,6 +22,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 from aif_traffic.aggregation import build_daily_and_summary
+from aif_traffic.benchmark import ROSTER, benchmark_specs, is_constant_plan, paper_benchmark_tables
 from aif_traffic.parameters import (
     AIFControllerSpec,
     AnticipatoryControllerSpec,
@@ -33,7 +34,6 @@ from aif_traffic.parameters import (
     ObservationSignal,
     Params,
     PopulationParams,
-    ReactiveControllerSpec,
     SimParams,
 )
 from aif_traffic.plotting import (
@@ -62,12 +62,10 @@ from aif_traffic.simulator import run_experiment
 
 OUT_DIR = Path("/tmp/aif_controller_smoke")
 
-CONTROLLERS = {
-    "fixed_time": FixedTimeControllerSpec(),
-    "reactive": ReactiveControllerSpec(),
-    "anticipatory": AnticipatoryControllerSpec(phi_grid_size=5),
-    "aif": AIFControllerSpec(),
-}
+# The paper's benchmark roster (Section 5.5), as the benchmark notebook builds
+# it; AC on a coarse split grid to keep the smoke fast.
+CONTROLLERS = benchmark_specs(
+    ROSTER, ac_spec=AnticipatoryControllerSpec(phi_grid_size=5))
 
 
 def _save_figure(fig, name: str) -> None:
@@ -106,12 +104,33 @@ def smoke_controllers() -> None:
         _save_figure(plot_network_state(res.step, params.network, color_by="queue"),
                      f"network_queue_{name}.png")
         _save_figure(plot_route_share_over_days(res.step), f"route_share_{name}.png")
-    # Cross-controller comparison row (system cost + total queue) and the
-    # within-day queue-by-controller figure.
+    # The benchmark notebook's cross-controller charts and table.
+    from aif_traffic.plotting import (
+        controller_summary,
+        plot_change_vs_reference,
+        plot_controller_metrics,
+        plot_green_split_heatmaps_by_controller,
+    )
+
+    _save_figure(plot_controller_metrics(results), "controller_metrics.png")
+    bars = {k: v for k, v in results.items() if not is_constant_plan(k)}
+    _save_figure(plot_change_vs_reference(bars, "aif", n_last=3),
+                 "change_vs_aif.png")
     _save_figure(plot_controller_queue_comparison(results),
                  "controller_queue_comparison.png")
     _save_figure(plot_within_day_queue_by_controller(results),
                  "within_day_queue_by_controller.png")
+    _save_figure(plot_green_split_heatmaps_by_controller(results),
+                 "green_split_by_controller.png")
+    summ = controller_summary(results, reference="perfect_info")
+    assert len(summ) == len(ROSTER) and "dSC_vs_PI_pct" in summ.columns
+    # The paper's ten-seed tables, when the committed summaries are present.
+    try:
+        nominal, by_demand = paper_benchmark_tables()
+    except FileNotFoundError:
+        print("  (paper tables skipped: no committed run summaries)")
+    else:
+        assert len(nominal) == len(ROSTER) and not by_demand.empty
 
 
 def smoke_mechanism() -> None:
@@ -272,6 +291,11 @@ def smoke_controls() -> None:
         "exp3": ["days", "warmup", "seed", "control_interval", "demand_scale",
                  "traveller_window", "controller_window", "learn_noise",
                  "stationary", "noise_regime", "compliance"],
+        "exp4": ["days", "warmup", "seed", "n_agents", "time_step",
+                 "control_interval", "learn_noise", "noise_regime", "stationary",
+                 "traveller_window", "controller_window", "forecast", "pi_level"],
+        "exp4_transfer": ["tuning_demand", "test_demand", "pi_plan_source"],
+        "exp4_search": ["pi_grid_step", "tuning_seed"],
         "exp5": ["days", "warmup", "seed", "time_step", "control_interval",
                  "traveller_window", "controller_window", "learn_noise",
                  "stationary", "noise_regime"],
@@ -282,6 +306,70 @@ def smoke_controls() -> None:
         widgets = {k: getattr(nc, k)() for k in keys}
         panel = nc.standard_panel(widgets, mo.ui.run_button(label="Run"))
         assert panel is not None, f"{name}: standard_panel returned None"
+
+
+def smoke_perfect_information() -> None:
+    """Experiment 4: the stored plans, PI* against AIF, a plan transfer, the
+    transfer sweep and a tiny live plan search, with every chart and table."""
+    from aif_traffic import pi_tuning as pt
+    from aif_traffic.plotting import (
+        controller_summary,
+        pi_plans_table,
+        pi_search_table,
+        pi_sweep_table,
+        pi_transfer_table,
+        plot_change_vs_reference,
+        plot_green_split_heatmaps_by_controller,
+        plot_pi_plans,
+        plot_pi_search_trace,
+        plot_pi_transfer_sweep,
+    )
+
+    def make_params(spec, demand_scale):
+        p = replace(_small_params(spec), sim=SimParams(days=6, burn_in=0, h_min=300,
+                                                       dt_min=10, seed=42))
+        p = p.with_demand_scale(demand_scale)
+        if isinstance(spec, (AIFControllerSpec, AnticipatoryControllerSpec)):
+            p = p.with_controller_forecast("previous_day")
+        return p
+
+    plans = pt.stored_plans()
+    _save_figure(plot_pi_plans({f"{k:.1f}×": v for k, v in plans.items()}), "pi_plans.png")
+    assert len(pi_plans_table(plans)) == len(plans)
+
+    aif = AIFControllerSpec(phi_grid_size=5)
+    level = 1.2
+    res = {"perfect_info": run_experiment(make_params(pt.pi_spec(plans[level]), level)),
+           "aif": run_experiment(make_params(aif, level))}
+    _save_figure(plot_controller_queue_comparison(res), "pi_vs_aif_queue.png")
+    _save_figure(plot_change_vs_reference(res, "aif"), "pi_vs_aif_change.png")
+    _save_figure(plot_green_split_heatmaps_by_controller(res), "pi_vs_aif_heatmaps.png")
+    _save_figure(plot_within_day_queue_by_controller(res), "pi_vs_aif_within_day.png")
+    assert "dSC_vs_PI_pct" in controller_summary(res, reference="perfect_info")
+
+    labels = {pt.TRANSFER_KEY: "TP (stored plan for 1.0×)", pt.RETUNED_KEY: "PI* (tuned at 1.4×)"}
+    runs = pt.transfer_runs(make_params, plans[1.0], 1.4, aif_spec=aif,
+                            retuned_plan=pt.stored_plan(1.4))
+    ch = pt.transfer_changes(runs, 1.4, n_last=6)
+    _save_figure(plot_controller_queue_comparison(runs, labels=labels), "pi_transfer_queue.png")
+    table = pi_transfer_table(ch, {pt.TRANSFER_KEY: plans[1.0], pt.RETUNED_KEY: plans[1.4],
+                                   pt.AIF_KEY: None}, labels=labels)
+    assert len(table) == 3
+
+    sweep = pt.transfer_sweep(make_params, plans[1.0], {0.8: plans[0.8], 1.0: plans[1.0]},
+                              aif_spec=aif, n_last=6)
+    _save_figure(plot_pi_transfer_sweep(sweep, tuning_demand=1.0, labels=labels),
+                 "pi_transfer_sweep.png")
+    assert len(pi_sweep_table(sweep)) == 2
+
+    search = pt.tune_pi_plan(make_params, 1.0, grid=(0.2, 0.4), max_passes=1, seed=100)
+    assert search.n_runs <= pt.max_search_runs(2, 1) and search.cost <= search.constant_cost
+    _save_figure(plot_pi_search_trace(search, reference_cost=search.cost), "pi_search.png")
+    evals = pt.plan_costs(make_params, [(search.constant_split,) * 3, search.plan, plans[1.0]],
+                          1.0, n_last=6)
+    table = pi_search_table(search, stored=plans[1.0], stored_cost=search.cost,
+                            eval_costs=evals, tuning_seed=100, eval_seed=42)
+    assert len(table) == 3 and table.filter(like="evaluation seed").notna().all().all()
 
 
 def smoke_robustness() -> None:
@@ -317,6 +405,7 @@ def main() -> int:
         "extra_observations": smoke_extra_observations,
         "belief_communication": smoke_belief_communication,
         "robustness": smoke_robustness,
+        "perfect_information": smoke_perfect_information,
         "learn_obs_noise": smoke_learn_obs_noise,
         "controls": smoke_controls,
     }

@@ -40,17 +40,19 @@ import marimo as mo
 DESCRIPTIONS: dict[str, str] = {
     "days": "Recorded days to simulate (after any warm-up days).",
     "warmup": (
-        "Warm-up days run before recording starts, to let the two layers settle "
-        "out of their cold-start transient; these days are discarded from the "
-        "output. 0 by default (the whole run, including the cold start, is "
-        "recorded)."
+        "Days run before recording starts, so the output skips the cold start. "
+        "0 by default: the whole run is recorded."
     ),
-    "seed": "Master seed; redraws all stochastic elements.",
+    "seed": "Master seed for every random element of the run.",
+    "n_agents": (
+        "Simulated travellers in the A--B population. The demand profile does not "
+        "change; fewer travellers make the route shares coarser and the runs "
+        "faster. The paper uses 2000."
+    ),
     "time_step": (
-        r"Within-day discretisation interval $\Delta t$ (minutes): the simulation "
-        r"time step. Default $5$ min; $1$ min is the finest but busier, larger "
-        r"steps are coarser and faster but blur the within-day dynamics. Also sets "
-        r"the free-flow propagation delays $\lfloor F_\ell/\Delta t\rfloor$."
+        r"Simulation time step $\Delta t$ in minutes (default $5$). Smaller steps "
+        r"resolve the within-day dynamics better and run slower. It also sets the "
+        r"free-flow delays $\lfloor F_\ell/\Delta t\rfloor$."
     ),
     "control_interval": (
         "Minutes between green-split decisions, and the controller's prediction "
@@ -61,50 +63,41 @@ DESCRIPTIONS: dict[str, str] = {
         r"saturation and makes the control problem harder."
     ),
     "bypass_capacity_scale": (
-        r"Scales the nominal capacity of the bypass link (link 5). $<1$ throttles "
-        r"the bypass so it can congest and become a bottleneck (making the "
-        r"intersection route relatively more attractive); $1.0$ = the default "
-        r"network."
+        r"Scales the capacity of the bypass (link 5). Below $1$ the bypass can "
+        r"congest, which makes the intersection route relatively more attractive; "
+        r"$1$ is the default network."
     ),
     "traveller_window": (
-        "Days each traveller's rolling-window smoother remembers when forming "
-        r"route beliefs. Shorter $\to$ more reactive; longer $\to$ steadier but "
-        "slower to adapt."
+        "Days each traveller's smoother keeps when *assume stationary "
+        "environment* is off. Shorter reacts faster; longer is steadier."
     ),
     "controller_window": (
-        "Days of past queue observations the macro AIF controller smooths over "
-        r"before acting (and broadcasting its belief). Shorter $\to$ faster but "
-        "noisier; longer $\to$ steadier."
+        "Days of queue readings the AIF controller's smoother keeps when "
+        "*assume stationary environment* is off. Shorter adapts faster but is "
+        "noisier."
     ),
     "learn_noise": (
-        "Learn the observation-noise SD instead of fixing it: a conjugate-Gamma "
-        "posterior over each precision, fit by variational Bayes (controller per "
-        "movement, travellers per agent). On by default; the belief band is then "
-        "data-driven rather than set by `sigma_obs`."
+        "Infer the observation-noise SD instead of fixing it (a conjugate Gamma "
+        "posterior on each precision, fit by variational Bayes). On by default; "
+        "the belief band is then set by the data, not by `sigma_obs`."
     ),
     "stationary": (
-        "Assume the environment is **stationary**: both layers do continuous "
-        "filtering (keep the whole run, never forget) instead of rolling-window "
-        "smoothing, so beliefs accumulate all evidence and converge (no periodic "
-        "spikes from the window dropping old days). On by default; the traveller / "
-        "controller **window sliders are ignored while this is on**. Turn off to "
-        "recover the rolling-window smoother (the non-stationary / disruption case)."
+        "Both layers' smoothers keep every observed day, so beliefs accumulate "
+        "evidence and converge. On by default, and the window sliders are then "
+        "ignored. Off: rolling-window smoothers, for an environment that changes."
     ),
     "noise_regime": (
-        "How much measurement noise the environment injects into what travellers "
-        "observe (travel time / queue / green split). **off** = fully "
-        "deterministic (exact observations + deterministic route choice, for "
-        "clean convergence); **low / medium / high** scale the noise, with "
-        "**medium** the realistic default and **low**/**high** half/double it."
+        "Measurement noise on what travellers observe (travel time, queue, green "
+        "split). **off**: exact observations and deterministic route choice. "
+        "**medium** (default) is the realistic level; **low** and **high** halve "
+        "and double it."
     ),
     "comm_mechanism": (
-        "Which controller->traveller information channel Experiment 3 sweeps. "
-        "**Extra observations** relays the *true realised* queue (CG) / green "
-        "split (SN) of the routes a traveller did not take into its belief update "
-        "(works with any controller, reaches everyone). **Belief sharing** has the "
-        "AIF controller share its own forecast belief (QB/SP) for transient "
-        "decision-time fusion (compliant travellers only). **Both** runs each "
-        "channel alone and combined; **Disable** is the no-information baseline."
+        "Which information channel to sweep. **Extra observations**, the paper's "
+        "experiment: the realised queue (CG) or green split (SN) of the route not "
+        "taken, and the live queues (LC). **Belief sharing**: the AIF "
+        "controller's own forecast (QB, SP), fused by compliant travellers. "
+        "**Both**: each channel alone and combined. **Disable**: BL only."
     ),
     "compliance": (
         "Fraction of travellers that fuse the controller's shared belief. At $0$ "
@@ -124,7 +117,50 @@ DESCRIPTIONS: dict[str, str] = {
         r"preference. Smaller $\to$ less tolerant of any residual queue."
     ),
     "phi_grid": "Number of candidate green splits the AIF controller scores each decision.",
-    "k_L": "Reactive (SCOOT-like) feedback gain on the queue imbalance $L_2-L_6$.",
+    "k_L": (
+        "Gain of the reactive (SCOOT-like) feedback RF on the queue imbalance "
+        r"$L_2-L_6$ ($10^{-3}$ in the paper). The tuned RF* ignores it and uses "
+        "the gain tuned for the demand level."
+    ),
+    "controllers": (
+        "Which controllers of the paper's benchmark to run. The default is the "
+        "set the paper plots (FT1, PI*, RF*, MP, RW*, AC, AIF); FT2, FT3 and the "
+        "paper-gain RF appear in its tables only. Each added controller is "
+        "another full run."
+    ),
+    "forecast": (
+        "Inflow forecast of the model-based controllers AC and AIF. The paper's "
+        "benchmark forecasts from the **previous day's** inflows; the **same "
+        "day's** planned inflows are the setting of its appendix comparison and "
+        "of the other experiments. The other controllers do not forecast."
+    ),
+    "pi_level": (
+        r"Demand level of the PI\* run: the stored plan tuned at this level runs "
+        "against AIF at the same demand. The levels are those at which the paper "
+        "tuned a plan."
+    ),
+    "tuning_demand": (
+        "Demand level whose plan is transferred to the test demand; **Tune now** "
+        "also searches at this level."
+    ),
+    "test_demand": (
+        r"Demand at which the transferred plan, the plan tuned there (PI\*, when "
+        "one is stored for this level) and AIF run."
+    ),
+    "pi_plan_source": (
+        "Which plan for the tuning demand is transferred: the stored plan from the "
+        "paper's search, or the plan from the last **Tune now** run."
+    ),
+    "pi_grid_step": (
+        "Step of the split grid from 0.10 to 0.75 that **Tune now** searches. "
+        "0.05 is the paper's coarse grid; 0.10 needs about half the runs."
+    ),
+    "tuning_seed": (
+        "Seed on which **Tune now** scores the candidate plans. The live plan, "
+        "the stored plan and the best constant split are then compared on the "
+        "seed under *Simulation*, so the comparison is out of sample unless the "
+        "two seeds are equal. The paper tunes on seeds 100 to 104."
+    ),
 }
 
 
@@ -142,6 +178,10 @@ def warmup():
 
 def seed():
     return mo.ui.slider(0, 100, value=42, label="seed")
+
+
+def n_agents():
+    return mo.ui.slider(200, 2000, step=100, value=2000, label="travellers")
 
 
 def time_step():
@@ -219,6 +259,69 @@ def k_L():
     return mo.ui.slider(1e-4, 5e-3, step=1e-4, value=1e-3, label="reactive k_L")
 
 
+def controllers():
+    """Benchmark controllers to run: options map the paper abbreviations to the
+    roster keys of :mod:`aif_traffic.benchmark` (``.value`` is a list of keys)."""
+    from .benchmark import PAPER_FIGURE_SET, ROSTER
+    from .plotting.palette import controller_label
+
+    options = {controller_label(k): k for k in ROSTER}
+    return mo.ui.multiselect(
+        options=options,
+        value=[controller_label(k) for k in PAPER_FIGURE_SET],
+        label="controllers",
+    )
+
+
+def forecast():
+    return mo.ui.dropdown(
+        options={"previous day's inflows": "previous_day",
+                 "same day's planned inflows": "oracle"},
+        value="previous day's inflows",
+        label="AC / AIF inflow forecast",
+    )
+
+
+def _tuned_levels() -> dict[str, float]:
+    from .pi_tuning import stored_plans
+
+    return {f"{lvl:.1f}×": lvl for lvl in stored_plans()}
+
+
+def pi_level():
+    levels = _tuned_levels()
+    return mo.ui.dropdown(options=levels, value="1.0×" if "1.0×" in levels else next(iter(levels)),
+                          label=r"PI\* demand level")
+
+
+def tuning_demand():
+    levels = _tuned_levels()
+    return mo.ui.dropdown(options=levels, value="1.0×" if "1.0×" in levels else next(iter(levels)),
+                          label="tuning demand")
+
+
+def test_demand():
+    return mo.ui.slider(0.5, 2.5, step=0.1, value=1.4, label="test demand")
+
+
+def pi_plan_source():
+    return mo.ui.dropdown(
+        options={"stored plan (paper search)": "stored",
+                 "plan from Tune now": "live"},
+        value="stored plan (paper search)",
+        label="transferred plan",
+    )
+
+
+def pi_grid_step():
+    return mo.ui.dropdown(options={"0.05": 0.05, "0.10": 0.10}, value="0.05",
+                          label="search grid step")
+
+
+def tuning_seed():
+    return mo.ui.slider(0, 200, value=100, label="tuning seed")
+
+
 # ---------------------------------------------------------------------------
 # Canonical layout: fixed order + grouping. ``standard_panel`` renders only the
 # controls that were passed, so notebooks select a subset but the structure,
@@ -226,7 +329,8 @@ def k_L():
 # ---------------------------------------------------------------------------
 _GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Simulation", (
-        "days", "warmup", "seed", "time_step", "control_interval", "demand_scale",
+        "days", "warmup", "seed", "n_agents", "time_step", "control_interval",
+        "demand_scale",
         "bypass_capacity_scale",
         "learn_noise", "noise_regime",
         # The window sliders sit under (and are disabled by) the stationary
@@ -234,6 +338,10 @@ _GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "stationary", "traveller_window", "controller_window",
     )),
     ("Communication", ("comm_mechanism", "compliance")),
+    ("Benchmark", ("controllers", "forecast")),
+    ("Perfect information", ("pi_level", "tuning_demand", "test_demand",
+                             "pi_plan_source", "pi_grid_step",
+                             "tuning_seed")),
     ("AIF controller", ("gamma", "omega", "sigma_pref", "phi_grid", "k_L")),
 )
 

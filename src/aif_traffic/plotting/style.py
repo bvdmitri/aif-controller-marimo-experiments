@@ -114,15 +114,22 @@ _PAPER = StyleContext(
         "figure.constrained_layout.use": False,
     },
     palette_overrides={
-        # Okabe-Ito colourblind-safe hues; distinct in greyscale too.
+        # Okabe-Ito colourblind-safe hues, as in the paper's benchmark figures
+        # (the on-screen palette uses the same ones); distinct in greyscale too.
         "controller": {
-            "fixed_time": "#000000",    # black
-            "reactive": "#0072B2",      # blue
-            "anticipatory": "#E69F00",  # orange
-            "aif": "#009E73",           # bluish green
+            "fixed_time": "#000000",      # black (FT1)
+            "fixed_time_028": "#666666",  # dark grey (FT2)
+            "fixed_time_065": "#a6a6a6",  # light grey (FT3)
+            "perfect_info": "#D55E00",    # vermillion (PI*)
+            "reactive": "#003f6b",        # dark blue (RF)
+            "reactive_tuned": "#0072B2",  # blue (RF*)
+            "max_pressure": "#56B4E9",    # sky blue (MP)
+            "webster": "#CC79A7",         # reddish purple (RW*)
+            "anticipatory": "#E69F00",    # orange (AC)
+            "aif": "#009E73",             # bluish green (AIF)
         },
-        # Vivid, higher-contrast route hues (Xue's review of Fig 5: the old
-        # blue/bluish-green pair read dark and low-contrast). Kept colourblind-
+        # Vivid, higher-contrast route hues (the old blue/bluish-green pair read
+        # dark and low-contrast in the within-day figure). Kept colourblind-
         # and greyscale-legible: the only same-axes pair (flow alpha vs beta)
         # separates as blue vs coral, backed by the solid/dashed linestyles.
         "route": {

@@ -31,3 +31,13 @@ outputs/
 .idea/
 .vscode/
 .claude/
+
+# Experiment caches (large; summary CSVs are committed)
+experiments/results/runs/
+experiments/results/jax_cache/
+experiments/results/*_quick.*
+experiments/results/summary_preview.csv
+experiments/results/*.log
+experiments/results/daily.csv.gz
+experiments/paper/quick/
+experiments/paper/*.png

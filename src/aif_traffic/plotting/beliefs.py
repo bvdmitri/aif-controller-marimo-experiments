@@ -189,8 +189,8 @@ def plot_within_day_by_setting(
     One panel per setting (e.g. BL / CG / SN / CG+SN), laid out 2xN. In each
     panel the realised ``TT(tau)`` for the given ``route`` is a line and the
     travellers' mean predictive-TT belief is dots, with ``n_days`` learning days
-    overlaid as a shade gradient. This is Xue's "what the controller believes vs
-    what actually happened" comparison across the communication settings.
+    overlaid as a shade gradient: a "what is believed vs what actually
+    happened" comparison across the communication settings.
 
     ``results_by_label`` is an ordered mapping ``{label: ExperimentResult}``;
     each result must carry per-agent ``snapshots`` (pass ``snapshot_days``).

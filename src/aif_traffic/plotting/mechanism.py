@@ -58,7 +58,7 @@ def plot_coupled_within_day(
     representative day (``days=[80]``).
 
     Read together with the traveller belief-vs-realised travel-time figure, this
-    is the "coupled within-day decision process" of Xue's baseline figure.
+    is the paper's "coupled within-day decision process" figure.
     """
     day_step, _ = _seed_slice(step_df, seed)
     all_days = sorted(day_step["day"].unique())
@@ -244,7 +244,7 @@ def plot_within_day_profile(
     panel_label(axes[0][1], "b")
     panel_label(axes[0][2], "c")
     light_borders(axes)
-    # Legends live *inside* their panels (Xue's review) with a light translucent
+    # Legends live *inside* their panels with a light translucent
     # frame so they sit over the data without hiding it. Placement is per-panel:
     # the panel label occupies the top-left corner, so legends avoid it.
     leg_kw = dict(frameon=True, framealpha=0.82, edgecolor="#cccccc",
@@ -276,7 +276,7 @@ def plot_co_adaptation(
       cost.
 
     Shows how decentralised route choice and signal control co-evolve and how
-    that drives system-level performance (Xue's day-to-day adaptation figure).
+    that drives system-level performance (the paper's day-to-day adaptation figure).
     """
     sd, _ = _seed_slice(step_df, seed)
 

@@ -51,6 +51,12 @@ class SimParams:
     h_min: int = 300
     dt_min: int = 5
     selected_days: tuple[int, ...] = (0, 1, 3, 7, 14, 21, 29)
+    controller_forecast: str = "oracle"
+    """Inflow forecast handed to model-based controllers in ``prepare_day``.
+    ``"oracle"`` (default, the paper setting): the day's planned route inflows,
+    computed from that morning's route choices. ``"previous_day"``: the realised
+    inflows of the previous day (a 50/50 split of the demand profile on the
+    first day), so the controller has no foresight of today's choices."""
 
     @property
     def dt_h(self) -> float:
@@ -353,6 +359,11 @@ class NoiseParams:
     demand_noise_cv: float = 0.0
     """Coefficient of variation of the per-day demand multiplier (lognormal).
     0 = identical demand every day."""
+    daily_demand_cv: float = 0.0
+    """Day-to-day demand variation: CV of one lognormal multiplier per
+    day and stream (A--B and C--D drawn independently, mean 1), scaling that
+    day's whole demand profile. Drawn from its own RNG stream, so 0 (the
+    default) leaves every existing draw unchanged."""
 
 
 # Named measurement-noise regimes for ``Params.with_noise_regime`` (the notebook
@@ -394,6 +405,62 @@ class AnticipatoryControllerSpec:
     horizon_min: int = 20
     phi_grid_size: int = 20
     control_interval_min: int = 10
+
+
+@dataclass(frozen=True)
+class TimeOfDayFixedTimeControllerSpec:
+    """Non-adaptive, time-of-day plan: one constant split per period.
+
+    ``phi2`` gives the absolute A--B green fraction for each period; the
+    periods are delimited by ``boundaries_min`` (minutes from the start of the
+    day), so the default is three equal thirds of the 300-min horizon."""
+
+    phi2: tuple[float, ...] = (0.45, 0.45, 0.45)
+    boundaries_min: tuple[float, ...] = (100.0, 200.0)
+    control_interval_min: int = 10
+
+
+@dataclass(frozen=True)
+class MaxPressureControllerSpec:
+    """Max-pressure control (Varaiya 2013) for the two-movement junction.
+
+    The pressure of movement ``m`` is ``cbar_m * max(L_m - L_down(m), 0)`` with
+    the downstream queue of link 3 (for link 2) and link 7 (for link 6).
+    ``mode="proportional"`` splits the usable green in proportion to the
+    pressures (fixed-cycle variant); ``mode="bangbang"`` gives the maximum
+    feasible green to the higher-pressure movement for the whole interval.
+
+    ``feedback="interval_mean"`` uses the mean queue over the past control
+    interval instead of the instantaneous reading at the decision step; with
+    ``mode="bangbang"`` this is the cycle-based max pressure (Cb-MP) of
+    Anderson et al. (2018), whose phase proportions solve a linear programme
+    (all green above the minimum to the highest-pressure movement) and whose
+    feedback is the average queue over the previous cycle."""
+
+    mode: str = "proportional"
+    control_interval_min: int = 10
+    feedback: str = "instant"
+
+
+@dataclass(frozen=True)
+class WebsterAdaptiveControllerSpec:
+    """Webster-style equisaturation, re-evaluated every control interval.
+
+    The green is split in proportion to the flow ratios
+    ``y_m = (q_m + L_m / T) / cbar_m``, with ``q_m`` the arrival rate at the
+    stop line measured over the past ``window_min`` minutes (no look-ahead) and
+    ``L_m / T`` the rate needed to clear the standing queue within one control
+    interval ``T`` (when ``include_queue``).
+
+    ``fallback`` sets the split when both flow ratios are zero: ``"hold"``
+    keeps the previous split, ``"equal"`` returns ``phi_sat / 2``. With
+    ``include_queue=False`` and ``fallback="equal"`` this is the demand-based
+    real-time Webster rule of Kouvelas et al. (2011), eq. (6)."""
+
+    window_min: int = 15
+    include_queue: bool = True
+    control_interval_min: int = 10
+    fallback: str = "hold"
 
 
 @dataclass(frozen=True)
@@ -439,6 +506,12 @@ class AIFControllerSpec:
     gamma: float = 4.0       # action precision
     info_gain_weight: float = 1.0
     """Weight on the EFE epistemic (information-gain) term, EFE = risk - lambda*info."""
+    point_estimate: bool = False
+    """Ablation switch. When ``True`` candidate splits are scored by the
+    mean-only quadratic ``0.5 * mu_o^T Sigma_pref^-1 mu_o`` (no predicted
+    covariance, no log-determinant, no information gain): the uncertainty-free
+    counterpart of the same preference and smoothness prior. ``False`` (the
+    default) is the full EFE of the paper."""
     sigma_phi_plan: float = 0.02
     """SD (green-split fraction) the controller attaches to its *planned* split
     when it broadcasts it to travellers (decision-time belief fusion, Experiment
@@ -495,8 +568,47 @@ class AIFControllerSpec:
 
 ControllerSpecLike = (
     "FixedTimeControllerSpec | ReactiveControllerSpec | "
-    "AnticipatoryControllerSpec | AIFControllerSpec"
+    "AnticipatoryControllerSpec | AIFControllerSpec | "
+    "TimeOfDayFixedTimeControllerSpec | MaxPressureControllerSpec | "
+    "WebsterAdaptiveControllerSpec"
 )
+
+
+# ============================================================================
+#  Disruptions (non-recurrent events)
+# ============================================================================
+@dataclass(frozen=True)
+class DisruptionSpec:
+    """A non-recurrent event on given (recorded) days and a within-day window.
+
+    * ``kind="capacity"``: the discharge capacity of ``link_id`` is multiplied
+      by ``factor`` over ``[t0_min, t1_min)`` (an incident or roadworks). The
+      controllers' internal models keep the nominal capacity.
+    * ``kind="signal"``: the applied A--B green split is forced to ``phi2``
+      over the window, whatever the controller decides (a signal glitch).
+
+    ``days`` are recorded day indices (burn-in days are negative and never
+    match)."""
+
+    kind: str = "capacity"
+    days: tuple[int, ...] = ()
+    t0_min: float = 0.0
+    t1_min: float = 300.0
+    link_id: int = 3
+    factor: float = 1.0
+    phi2: float = 0.1
+
+
+@dataclass(frozen=True)
+class DemandChangeSpec:
+    """A lasting change of demand: from recorded day ``day_from`` (inclusive)
+    to ``day_to`` (exclusive) the A--B and C--D demand profiles are multiplied
+    by ``ab_scale`` and ``cd_scale``."""
+
+    day_from: int = 0
+    day_to: int = 10**9
+    ab_scale: float = 1.0
+    cd_scale: float = 1.0
 
 
 # ============================================================================
@@ -571,6 +683,17 @@ class CommunicationSpec:
 
     obs_signals: frozenset[ObservationSignal] = frozenset()
     belief_signals: frozenset[BeliefSignal] = frozenset()
+    realtime_queue: bool = False
+    """Within-day real-time information. When ``True``,
+    an informed traveller departing at interval ``k`` sees the *current* route
+    queues ``L_r(k)`` of both routes (a navigation app), fuses them into a
+    transient copy of its posterior and re-chooses its route before departing.
+    The fusion never enters the smoother. ``False`` (default) is the paper."""
+    realtime_penetration: float = 1.0
+    """Fraction of travellers who receive the real-time information."""
+    realtime_days: tuple[int, ...] | None = None
+    """Recorded days (``d = i - burn_in``) on which the real-time channel is
+    active (an event-triggered alert service). ``None`` (default): every day."""
 
 
 # ============================================================================
@@ -589,6 +712,8 @@ class Params:
     noise: NoiseParams = field(default_factory=NoiseParams)
     controller: object = field(default_factory=AIFControllerSpec)
     comm: CommunicationSpec = field(default_factory=CommunicationSpec)
+    disruptions: tuple[DisruptionSpec, ...] = ()
+    demand_changes: tuple[DemandChangeSpec, ...] = ()
 
     @classmethod
     def default(cls) -> "Params":
@@ -630,7 +755,7 @@ class Params:
     def with_learn_obs_noise(self, flag: bool = True) -> "Params":
         """Toggle variational observation-noise learning on both layers: every
         cohort's traveller smoother and (if the controller is the AIF one) the
-        controller smoother. Off by default everywhere, so this is the single
+        controller smoother. On by default everywhere, so this is the single
         switch the experiment notebooks flip."""
         cohorts = tuple(replace(c, learn_obs_noise=bool(flag))
                         for c in self.population.cohorts)
@@ -733,3 +858,41 @@ class Params:
         pass both for CG+SN.
         """
         return replace(self, comm=replace(self.comm, obs_signals=frozenset(signals)))
+
+    def with_realtime(self, flag: bool = True, penetration: float = 1.0,
+                      days: tuple[int, ...] | None = None) -> "Params":
+        """Toggle within-day real-time route-queue information (see
+        :attr:`CommunicationSpec.realtime_queue`); ``days`` restricts it to
+        those recorded days."""
+        return replace(self, comm=replace(
+            self.comm, realtime_queue=bool(flag),
+            realtime_penetration=float(penetration),
+            realtime_days=None if days is None else tuple(int(x) for x in days),
+        ))
+
+    def with_daily_demand_noise(self, cv: float) -> "Params":
+        """Set day-to-day demand variation (see :attr:`NoiseParams.daily_demand_cv`)."""
+        return replace(self, noise=replace(self.noise, daily_demand_cv=float(cv)))
+
+    def with_demand_changes(self, *specs: DemandChangeSpec) -> "Params":
+        """Set lasting demand changes (e.g. a new development, a closure upstream)."""
+        return replace(self, demand_changes=tuple(specs))
+
+    def with_disruptions(self, *specs: DisruptionSpec) -> "Params":
+        """Set the non-recurrent events (incidents, roadworks, signal glitches)."""
+        return replace(self, disruptions=tuple(specs))
+
+    def with_controller_forecast(self, mode: str) -> "Params":
+        """Set the inflow forecast given to model-based controllers
+        (``"oracle"`` or ``"previous_day"``)."""
+        if mode not in ("oracle", "previous_day"):
+            raise ValueError(f"unknown controller_forecast {mode!r}")
+        return replace(self, sim=replace(self.sim, controller_forecast=mode))
+
+    def with_demand_scale(self, scale: float) -> "Params":
+        """Scale the peak demands of both streams (minima unchanged), as in the
+        paper's robustness experiment."""
+        d = self.demand
+        return replace(self, demand=replace(
+            d, d_AB_max=d.d_AB_max * float(scale), d_CD_max=d.d_CD_max * float(scale),
+        ))

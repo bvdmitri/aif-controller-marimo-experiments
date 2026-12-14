@@ -12,7 +12,7 @@ Inference agent template, differing only in what their latent states represent, 
 the timescale on which they act. Coordination is not imposed by a shared objective or a central
 planner; it emerges from each agent repeatedly minimising its own free energy.
 
-**Interactive version:** <https://aif-controller.experiments.bvdmitri.me/> — the notebooks served as a
+**Interactive version:** <https://aif-controller.experiments.bvdmitri.me/>: the notebooks served as a
 read-only web app, with hyperparameters exposed as sliders and the simulation re-running live. No
 installation needed.
 
@@ -70,37 +70,50 @@ for name, spec in controllers.items():
  active-inference:    59,078 veh-min
 ```
 
-Fixed-time control cannot serve the peak at all. Reactive feedback reacts to the queue it already has.
-The anticipatory controller predicts ahead but optimises a single point estimate of the split, so it
-chatters between near-equivalent settings; the Active Inference controller propagates a full belief
-over the within-day queue trajectory and settles. At full paper scale (90 days, 2000 travellers) the
-same ordering holds and the last two separate further — see `notebooks/02_controller_benchmark.py`.
+Fixed-time control with the default even split cannot serve the peak. Reactive feedback reacts to the
+queue it already has. The anticipatory controller predicts ahead but optimises a single point estimate
+of the split, so it chatters between near-equivalent settings; the Active Inference controller
+propagates a full belief over the within-day queue trajectory and settles. At full paper scale (90
+days, 2000 travellers) the same ordering holds and the last two separate further (see
+`notebooks/02_controller_benchmark.py`).
 
-### A caution on scale
+This ordering is for these four controllers only. The paper also reports a perfect information
+baseline: the best constant or three-period fixed-time plan, tuned with knowledge of the demand. It
+costs 1 to 10% less than the Active Inference controller (8% at nominal demand), because it can hold
+the corner solution of sending the A–B traffic over the bypass, which never congests in this network.
+Among the adaptive controllers the Active Inference controller is the cheapest at every demand level.
+The baseline, max pressure and real-time Webster are compared over ten seeds in `experiments/` (see
+[Reproducing the paper](#reproducing-the-paper)).
 
-The controller ordering above is robust and reproduces at almost any scale. **The
-information-communication result is not.** The paper's finding — that relaying realised queue lengths
-(CG) *raises* system cost while relaying the green split (SN) lowers it — depends on having enough
-travellers and enough days for the self-fulfilling low-queue equilibrium to form. At 800 travellers
-over 45 days the CG effect inverts. Reproduce that experiment at the paper's full scale (90 days,
-2000 travellers, seed 42) or not at all; `notebooks/03_information_communication.py` and
-`scripts/export_paper_figures.py` both use the full configuration.
+### A caution on information results
+
+The information-communication results depend on the configuration, so compare settings over several
+seeds rather than one run. Relaying realised queue lengths (CG) raises the system cost consistently: in
+the paper configuration (90 days, 2000 travellers) and in the reduced one (45 days, 800 travellers) it
+is costlier than no extra information in every one of ten seeds. The effect of relaying the green
+split (SN) is setting-dependent: it lowers the cost in the reduced configuration and when the
+controller forecasts from the same day's inflows, but is neutral in the paper configuration when the
+controller forecasts from the previous day. `experiments/run_experiments.py` (phase I) runs these
+comparisons.
 
 ## The model
 
-* **Network** — a signalised intersection with a bypass (links 1–7). A–B travellers choose between the
+* **Network**: a signalised intersection with a bypass (links 1–7). A–B travellers choose between the
   intersection route `alpha` (1-2-3-4) and the bypass `beta` (1-5-4); a competing C–D stream `gamma`
   (6-7) shares the junction. Links 2 (A–B) and 6 (C–D) are signalised, and their effective capacity is
   the controller's green-time split. Topology and link characteristics follow Taale (2008).
-* **Traveller layer** (paper Section 4.2) — decentralised AIF agents, each with a closed-form Gaussian
+* **Traveller layer** (paper Section 4.2): decentralised AIF agents, each with a closed-form Gaussian
   belief over `(F, C, L, phi)` per route and Expected Free Energy route choice over predicted travel
   time. A traveller observes only the route it takes, so beliefs about the alternative go stale.
-* **Controller layer** (paper Section 4.3) — a pluggable family behind one interface
-  (`src/aif_traffic/control/`): `fixed_time`, `reactive`, `anticipatory`, and `aif`. The AIF controller
+* **Controller layer** (paper Section 4.3): a pluggable family behind one interface
+  (`src/aif_traffic/control/`): `fixed_time`, `time_of_day`, `reactive`, `max_pressure` (cycle-based,
+  Anderson et al. 2018), `webster_adaptive` (real-time Webster, Kouvelas et al. 2011), `anticipatory`,
+  and `aif`. The AIF controller
   infers the whole within-day queue *trajectory* and scores candidate splits by expected free energy.
-* **Information relay** (paper Section 4.4) — `src/aif_traffic/communication.py` relays the realised
+* **Information relay** (paper Section 4.4): `src/aif_traffic/communication.py` relays the realised
   conditions of the route a traveller did *not* take, as queue lengths (CG), the green split (SN), or
-  both, folded into the end-of-day belief update.
+  both, folded into the end-of-day belief update. With live congestion (LC) every traveller instead
+  sees the current queues of both routes just before departing, for that day's choice only.
 
 > **Scope note.** The codebase also contains a second, richer channel in which the controller shares
 > its *beliefs* rather than observations, gated by a `compliance_fraction` per cohort
@@ -122,18 +135,38 @@ This writes vector PDFs and an `INDEX.md` into `paper_figures/`; the PDFs drop s
 |---|---|
 | Fig. 3 day-to-day learning profiles | `notebooks/01_coordination_mechanism.py` |
 | Fig. 4 within-day coupled profiles | `scripts/export_paper_figures.py` (export-only) |
-| Fig. 5 belief uncertainty by setting | `notebooks/03_information_communication.py` |
-| Fig. 6 queue `L2` heatmaps by setting | `scripts/export_paper_figures.py` (export-only) |
-| Fig. 7 system cost by setting | `notebooks/03_information_communication.py` |
+| Fig. 5 belief uncertainty by setting (BL, CG, SN, CG+SN, LC) | `scripts/export_paper_figures.py` (also in `notebooks/03_information_communication.py`) |
+| Fig. 6 queue `L2` heatmaps by setting (BL, CG, SN, CG+SN, LC) | `scripts/export_paper_figures.py` (export-only) |
+| Fig. 7 system cost by setting (ten seeds) | `experiments/paper_figures.py` |
 | Figs. 8–9 robustness to demand | `notebooks/05_robustness.py` |
-| Figs. 10–12 controller comparison | `notebooks/02_controller_benchmark.py` |
-| Table 3 belief-level mechanism | `result.cohort` columns, full-scale Exp. 3 run |
-| Table 5 controller metrics | `plotting.comparison.controller_summary` |
+| Figs. 10–12 controller comparison | `experiments/paper_figures.py` |
+| Table 3 belief-level mechanism (ten seeds) | `experiments/results/summary.csv` (I6 runs) |
+| Table 5 controller metrics | `experiments/paper_tables.py` |
+| Table 6 cost relative to the perfect information baseline by demand level | `experiments/paper_tables.py` |
+| Tables B.2–B.3 tuned benchmark settings, same-day forecast | `experiments/paper_tables.py` |
 | Table A.1 hyperparameters | `src/aif_traffic/parameters.py` (the single source of truth) |
+| Not in the paper: tuned PI plans in isolation, plan transfer across demand levels, live plan search | `notebooks/04_perfect_information.py` (exploratory) |
+
+The controller comparison (Figs. 10–12, Tables 5, 6, B.2 and B.3) is computed by the cached
+multi-seed runner in `experiments/`: ten evaluation seeds (42–51), every free benchmark parameter tuned
+at each demand level on five separate seeds (100–104), and AC and AIF forecasting from the previous
+day's inflows. The run summaries are committed, so the tables rebuild without re-running; the figures
+need the per-run cache, which the runner writes to `experiments/results/runs/`:
+
+```bash
+uv run python experiments/run_experiments.py              # all runs (cached per run; hours)
+uv run python experiments/paper_tables.py                 # Tables 5, 6, B.2, B.3 -> experiments/paper/
+uv run python experiments/paper_figures.py                # Figs. 7, 10-12 -> experiments/paper/
+```
 
 Notebooks are `00_introduction`, `01_coordination_mechanism`, `02_controller_benchmark`,
-`03_information_communication`, and `05_robustness`. There is deliberately no `04` — that notebook
-covered the advisory channel that was cut from the paper.
+`03_information_communication`, `04_perfect_information`, and `05_robustness`.
+`04_perfect_information` goes beyond the paper. It shows the stored PI plans
+(`experiments/results/chosen.json`) and runs PI against AIF at one demand level. It also runs a plan
+tuned at one demand level at another, and repeats a reduced version of the plan search live
+(`src/aif_traffic/pi_tuning.py`: one tuning seed and a separate evaluation seed, one start, a 0.05 or
+0.10 grid, no 0.01 refinement and no cross-demand candidates). The plan transfer and the live search are exploratory; the paper reports
+neither.
 
 ## Layout
 
@@ -149,6 +182,7 @@ src/aif_traffic/
   plotting/         pure Figure-returning helpers
 notebooks/          00_introduction + experiment notebooks
 scripts/            export_paper_figures.py, smoke_notebooks.py
+experiments/        multi-seed runner, result summaries, controller-comparison tables and figures
 tests/              pytest contract + behavioural characterization tests
 ```
 
@@ -157,8 +191,8 @@ tests/              pytest contract + behavioural characterization tests
 Plotting has two styles, switched centrally via `aif_traffic.plotting.apply_style(name)` (the single
 style seam, in `plotting/style.py`):
 
-- **`"marimo"`** (default) — the on-screen notebook look, figures widened to the content column.
-- **`"paper"`** — publication style (Elsevier `elsarticle` 3p, ~6.72 in text width, vector PDF,
+- **`"marimo"`** (default): the on-screen notebook look, figures widened to the content column.
+- **`"paper"`**: publication style (Elsevier `elsarticle` 3p, ~6.72 in text width, vector PDF,
   colourblind- and greyscale-safe palette). The same chart functions render in either style with no
   per-chart edits.
 
@@ -194,4 +228,4 @@ Per-push CI (`.github/workflows/ci.yml`) runs the fast tests and the notebook sm
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT; see [LICENSE](LICENSE).

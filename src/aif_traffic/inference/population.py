@@ -27,6 +27,7 @@ channels**:
 
 from __future__ import annotations
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 
@@ -415,6 +416,56 @@ class Population:
             else rng.uniform(size=(self.N, 1))
         )
         self.last_choice = (u >= cdf[..., :-1]).sum(axis=-1).astype(int)
+        # Kept so a within-day real-time re-choice reuses the same draw.
+        self._last_u = u
+
+    # ------------------------------------------------- real-time information
+    @property
+    def departure_counts(self) -> np.ndarray:
+        """Number of travellers departing in each within-day interval (``K``)."""
+        return np.bincount(self.departure_time, minlength=self.sim.K).astype(float)
+
+    def set_realtime_mask(self, mask: np.ndarray) -> None:
+        """Which travellers receive within-day real-time information."""
+        self._rt_mask = np.asarray(mask, dtype=bool)
+
+    def realtime_rechoose(self, k: int, L_now: np.ndarray, efe: EFEParams) -> int:
+        """Informed travellers departing at interval ``k`` fuse the current
+        route queues ``L_now`` (``(2,)``, alpha then beta) into a transient copy
+        of their posterior and re-choose with the same uniform draw as in the
+        morning. The fusion never touches ``self.state``. Returns the change in
+        the number of travellers choosing alpha in bin ``k``."""
+        mask = getattr(self, "_rt_mask", None)
+        if mask is None:
+            return 0
+        sel = (self.departure_time == k) & mask
+        if not sel.any():
+            return 0
+        fused = _fuse_queue_now_jit(
+            self.state,
+            jnp.asarray(np.asarray(L_now, dtype=float)),
+            jnp.asarray(np.maximum(self.sigma_L_obs, 1e-3) ** 2),
+            jnp.asarray(sel.astype(float)),
+        )
+        P = np.asarray(efe_route_probabilities_jit(
+            state=fused,
+            sigma_obs=jnp.asarray(self.sigma_obs),
+            sigma_pref=jnp.asarray(self.sigma_pref),
+            gamma=jnp.asarray(self.gamma),
+            risk_weight=efe.risk_weight,
+            info_gain_weight=efe.info_gain_weight,
+            signalised=self.signalised_route,
+            phi_lo=self.phi_lo,
+            phi_hi=self.phi_hi,
+        ))
+        cdf = np.cumsum(P, axis=-1)
+        new_choice = (self._last_u >= cdf[..., :-1]).sum(axis=-1).astype(int)
+        old_alpha = int((self.last_choice[sel] == 0).sum())
+        self.last_choice[sel] = new_choice[sel]
+        last_P_alpha = np.array(self.last_P_alpha, dtype=float)  # jax view is read-only
+        last_P_alpha[sel] = P[sel, 0]
+        self.last_P_alpha = last_P_alpha
+        return int((new_choice[sel] == 0).sum()) - old_alpha
 
     def aggregate_route_share(self, smooth_window: int = 13) -> np.ndarray:
         """Empirical P_alpha(t) over departure intervals, smoothed for low-N bins."""
@@ -611,6 +662,30 @@ class Population:
             "obs_sigma_L": learned["L"] if learned else nan_n,
             "obs_sigma_phi": learned["phi"] if learned else nan_n,
         }
+
+
+def _fuse_queue_now(
+    state: VariationalState,
+    y_L: jnp.ndarray,
+    R_var: jnp.ndarray,
+    active: jnp.ndarray,
+) -> VariationalState:
+    """Fold a real-time queue reading ``y_L`` (``(2,)``, one per route) into the
+    queue latent of both routes for the ``active`` agents (``(N,)`` 0/1), with
+    observation variance ``R_var`` (``(N,)``). Returns a new state."""
+    mu = state.mu
+    Sigma = state.scale_tril @ jnp.swapaxes(state.scale_tril, -1, -2)
+    N, n_routes, D = mu.shape
+    H = jnp.zeros((N, n_routes, D)).at[..., L_IDX].set(1.0)
+    innovation = y_L[None, :] - mu[..., L_IDX]
+    R = jnp.broadcast_to(R_var[:, None], (N, n_routes))
+    act = jnp.broadcast_to(active[:, None], (N, n_routes))
+    mu, Sigma = _kalman_one_obs(mu, Sigma, H, innovation, R, act)
+    Sigma = 0.5 * (Sigma + jnp.swapaxes(Sigma, -1, -2))
+    return VariationalState(mu=mu, scale_tril=jnp.linalg.cholesky(Sigma))
+
+
+_fuse_queue_now_jit = jax.jit(_fuse_queue_now)
 
 
 def build_population(

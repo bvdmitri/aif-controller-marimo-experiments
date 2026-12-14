@@ -168,6 +168,9 @@ def _build_registry(cfg: dict):
         "CG": base3.with_extra_observations(_CG),
         "SN": base3.with_extra_observations(_SN),
         "CG+SN": base3.with_extra_observations(_CG, _SN),
+        # LC: every traveller sees the current queue of both routes just
+        # before departing (within-day, real-time); Figures 5 and 6.
+        "LC": base3.with_extra_observations().with_realtime(True, 1.0),
     }
     by_setting = {
         name: run_experiment(pp, seeds=[SEED], snapshot_days=range(cfg["days"]))

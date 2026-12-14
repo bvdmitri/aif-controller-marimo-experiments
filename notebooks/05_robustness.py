@@ -1,12 +1,9 @@
-"""Robustness of the coupled two-layer system to traffic demand.
+"""Experiment 5: robustness to demand (paper Section 5.4).
 
-Fixes the AIF signal controller and re-runs the coupled system at several
-**traffic-demand scales**, multiplying the peak A--B and C--D demand by
-{0.8, 1.0, 1.2, 1.4}. It asks whether travellers and the controller keep
-coordinating as the network fills up rather than relying on a single fixed
-operating point: within one day the route flows and green split should shift
-together with the load, and across days each load should re-settle to its own
-stable route split and signal policy.
+The AIF signal controller and the travellers are re-run with the peak A--B and
+C--D demand scaled by 0.8, 1.0, 1.2 and 1.4. Within a day, the route flows and
+the green split should shift with the load; across days, each load should settle
+to its own route split and signal policy.
 """
 
 import marimo
@@ -26,24 +23,23 @@ def _():
 def _(mo):
     mo.md(
         r"""
-        # Experiment 5: Robustness to traffic demand
+        # Experiment 5: Robustness to demand
 
-        Does the coupled two-layer Active Inference framework keep coordinating as
-        the network load changes, or does it rely on a single fixed operating
-        point? Here the AIF controller is fixed and the coupled system is re-run
-        at several **traffic-demand scales**, multiplying the peak A--B and C--D
-        demand by $\{0.8, 1.0, 1.2, 1.4\}$; one coloured line per scale.
+        *Paper Section 5.4.* Does the coupled system keep coordinating as the network
+        fills up? The AIF controller is re-run with the peak A--B and C--D demand scaled
+        by $0.8$, $1.0$, $1.2$ and $1.4$, one coloured line per level.
 
-        - **Within-day.** At a representative day, the intersection-route flow
-          $Q_\alpha$, the bypass-route flow $Q_\beta$ and the controller's green
-          split $\phi_2$ across the day. As demand grows, more travellers should
-          divert to the bypass at the peak while the controller allocates more
-          green time, the two adapting together.
-        - **Across-day.** The daily route share $P_\alpha$, the daily mean green
-          split $\phi_2$, and the daily total system cost (with the controller's
-          cost-belief SD on a right axis). Each load should re-settle to its own
-          stable split and policy, with cost and controller uncertainty falling
-          together.
+        - **Within the day**: the flows on the intersection route $Q_\alpha$ and on the
+          bypass $Q_\beta$, and the green split $\phi_2$. As demand rises, look for more
+          travellers on the bypass at the peak and a split that shifts with them.
+        - **Across days**: the share of travellers on $\alpha$, the daily mean green
+          split and the system cost, with the controller's uncertainty about the cost.
+          Each level should settle to its own route split and signal policy.
+
+        The paper backs this with 270 ninety-day runs over ten seeds, demand from 0.8×
+        to 1.6× and all information settings: the median drift of the daily cost over
+        the last 30 days was 1.9%, against day-to-day fluctuations of about 5%. That is
+        an empirical finding for this network, not a proof.
         """
     )
     return
