@@ -9,7 +9,7 @@ Tables (all from the run cache via ``analysis``; ten evaluation seeds, last 30
 of 90 days; AC and AIF forecast from the previous day's inflows):
 
 * ``tab_controller_metrics.tex``  Table 5, nominal demand, every controller;
-* ``tab_controller_demand.tex``   Table 6, cost relative to AIF at x0.8--x1.4;
+* ``tab_controller_demand.tex``   Table 6, cost relative to PI at x0.8--x1.4;
 * ``tab_tuned_params.tex``        appendix, settings tuned per demand on the tuning seeds;
 * ``tab_sameday.tex``             appendix, AC and AIF with the same-day forecast.
 """
@@ -38,6 +38,7 @@ def _pct(x: float, nd: int = 1) -> str:
     s = f"{abs(v):.{nd}f}"
     if float(s) == 0:
         return f"${s}$"
+    s = f"{abs(v):,.{nd}f}".replace(",", "{,}")
     return f"${'+' if v > 0 else '-'}{s}$"
 
 
@@ -61,10 +62,17 @@ SHORT = {"FT-paper": "FT1", "FT-0.28": "FT2", "FT-0.65": "FT3",
          "RW-tuned": "RW$^{*}$", "AC": "AC", "AIF": "AIF"}
 
 
+# Tables 5 and 6 report every controller relative to the perfect information
+# baseline, the lowest cost a fixed plan attains; the appendix compares AC with AIF.
+REF = "PI"
+
+
 def _rel_sd(ctrl: str, dm: float, exp: str = "B1", col: str = "SC",
-            ref_exp: str | None = None) -> tuple[float, float, int]:
+            ref: str = REF) -> tuple[float, float, int]:
+    """Seed-paired relative cost difference ``ctrl / ref - 1``: mean, SD and the
+    number of seeds in which ``ctrl`` is costlier."""
     cur = A.sel(exp, ctrl=ctrl, demand=dm)[["seed", col]]
-    ref = A.sel(ref_exp or exp, ctrl="AIF", demand=dm)[["seed", col]]
+    ref = A.sel(exp, ctrl=ref, demand=dm)[["seed", col]]
     m = cur.merge(ref, on="seed", suffixes=("", "_ref"))
     rel = (m[col] / m[f"{col}_ref"] - 1.0).to_numpy(float)
     return float(rel.mean()), float(rel.std(ddof=1)), int((rel > 0).sum())
@@ -74,27 +82,27 @@ def tab_metrics() -> str:
     b = A.b1_table(1.0).set_index("ctrl")
     lab = labels(1.0)
     n = int(b.loc["AIF", "n"])
+    order = [REF] + [c for c in A.CTRL_ORDER if c in b.index and c not in (REF, "AIF")] + ["AIF"]
     rows = []
-    for c in [c for c in A.CTRL_ORDER if c in b.index]:
+    for c in order:
         r = b.loc[c]
-        if c == "AIF":
+        if c == REF:
             vs = "--"
         else:
             rel, _, _ = _rel_sd(c, 1.0)
             vs = f"{_pct(rel)}\\,\\%"
         cells = [lab[c], f"{_thou(r.SC)} $\\pm$ {_thou(r.SC_seed_sd)}", vs,
                  _thou(r.SC_sd), _thou(r.peak_queue), _thou(r.peak_L6), f"{r.dphi:.2f}"]
-        line = " & ".join(cells) + r" \\"
-        if c == "AIF":
-            line = r"\midrule" + "\n" + line
-        rows.append(line)
+        rows.append(" & ".join(cells) + r" \\")
+        if c == REF or c == order[-2]:
+            rows.append(r"\midrule")
     body = "\n".join(rows)
     return rf"""\begin{{table}}[ht!]
 \centering
 \caption{{Steady-state performance at nominal demand ($1.0\times$), averaged over the
 last 30 of the 90 simulated days; mean over {n} seeds, with the standard deviation across
-seeds for the cost. ``vs AIF'' is the mean paired cost difference relative to AIF (positive:
-AIF is cheaper). Cost SD is the day-to-day
+seeds for the cost. ``vs PI'' is the mean paired cost difference relative to the perfect
+information baseline PI (positive: PI is cheaper). Cost SD is the day-to-day
 standard deviation of the daily system cost; peak queue and peak $L_6$ are the daily maxima
 of the detected queue $L_2{{+}}L_5{{+}}L_6$ and of $L_6$, averaged over the same days; and
 $\sum_t|\Delta\phi_2|$ is the total within-day variation of the green split. $^{{*}}$Tuned for this demand on five separate
@@ -106,7 +114,7 @@ has. AC and AIF forecast from the previous day's inflows.}}
 \setlength{{\tabcolsep}}{{3.5pt}}
 \begin{{tabular}}{{@{{}}lrrrrrr@{{}}}}
 \toprule
-Controller & Cost (veh-min) & vs AIF & Cost SD & Peak queue & Peak $L_6$ & $\sum_t|\Delta\phi_2|$ \\
+Controller & Cost (veh-min) & vs PI & Cost SD & Peak queue & Peak $L_6$ & $\sum_t|\Delta\phi_2|$ \\
  & & & & (veh) & (veh) & \\
 \midrule
 {body}
@@ -118,33 +126,27 @@ Controller & Cost (veh-min) & vs AIF & Cost SD & Peak queue & Peak $L_6$ & $\sum
 
 def tab_demand() -> str:
     dms = [d for d in PAPER_DEMANDS if d in set(A.sel("B1").demand)]
-    order = [c for c in A.CTRL_ORDER if c != "AIF" and c in set(A.sel("B1").ctrl)]
-    n = len(A.sel("B1", ctrl="AIF", demand=1.0))
+    present = set(A.sel("B1").ctrl)
+    order = [c for c in A.CTRL_ORDER if c not in (REF, "AIF") and c in present] + ["AIF"]
+    n = len(A.sel("B1", ctrl=REF, demand=1.0))
     head = " & ".join(rf"${d:.1f}\times$" for d in dms)
-    aif = " & ".join(_thou(A.sel("B1", ctrl="AIF", demand=d).SC.mean()) for d in dms)
-    rows = [rf"AIF cost (veh-min) & {aif} \\", r"\midrule"]
+    ref = " & ".join(_thou(A.sel("B1", ctrl=REF, demand=d).SC.mean()) for d in dms)
+    rows = [rf"PI$^{{*}}$ cost (veh-min) & {ref} \\", r"\midrule"]
     for c in order:
         cells = []
         for d in dms:
             rel, sd, _ = _rel_sd(c, d)
             cells.append(f"{_pct(rel)}\\,\\% $\\pm$ {100 * sd:.1f}\\,\\%")
+        if c == "AIF":
+            rows.append(r"\midrule")
         rows.append(f"{SHORT[c]} & " + " & ".join(cells) + r" \\")
-        if c == "PI" and len(A.sel("B1N")):
-            # The plan tuned at nominal demand, applied unchanged at every level.
-            cells = []
-            for d in dms:
-                rel, sd, _ = (_rel_sd("PI", d) if d == 1.0
-                              else _rel_sd("PI-nominal", d, exp="B1N", ref_exp="B1"))
-                cells.append(f"{_pct(rel)}\\,\\% $\\pm$ {100 * sd:.1f}\\,\\%")
-            rows.append(r"PI tuned at $1.0\times$ & " + " & ".join(cells) + r" \\")
     body = "\n".join(rows)
     return rf"""\begin{{table}}[ht!]
 \centering
-\caption{{System cost of each benchmark relative to AIF at four demand levels (\%, mean
-$\pm$ standard deviation of the paired difference over {n} seeds; positive: AIF is
-cheaper). The first row gives the cost of AIF. $^{{*}}$Re-tuned at
-every demand level on five separate seeds (\ref{{appendix:benchmark_params}}); ``PI tuned at
-$1.0\times$'' applies the plan tuned at nominal demand unchanged at every level. Abbreviations as in
+\caption{{System cost of each controller relative to the perfect information baseline PI at
+four demand levels (\%, mean $\pm$ standard deviation of the paired difference over {n} seeds;
+positive: PI is cheaper). The first row gives the cost of PI. $^{{*}}$Re-tuned at every demand
+level on five separate seeds (\ref{{appendix:benchmark_params}}). Abbreviations as in
 Table~\ref{{tab:controller_metrics}}.}}
 \label{{tab:controller_demand}}
 \small
@@ -202,8 +204,8 @@ def tab_sameday() -> str:
     for d in dms:
         aif = A.sel("B1S", ctrl="AIF", demand=d).SC
         ac = A.sel("B1S", ctrl="AC", demand=d).SC
-        rel_s, _, w_s = _rel_sd("AC", d, "B1S")
-        rel_p, _, w_p = _rel_sd("AC", d, "B1")
+        rel_s, _, w_s = _rel_sd("AC", d, "B1S", ref="AIF")
+        rel_p, _, w_p = _rel_sd("AC", d, "B1", ref="AIF")
         rows.append(rf"${d:.1f}\times$ & {_thou(aif.mean())} $\pm$ {_thou(aif.std(ddof=1))} & "
                     rf"{_thou(ac.mean())} $\pm$ {_thou(ac.std(ddof=1))} & "
                     rf"{_pct(rel_s)}\,({w_s}) & {_pct(rel_p)}\,({w_p}) \\")

@@ -348,7 +348,6 @@ def long_table() -> pd.DataFrame:
 CTRL_NAME = {"FT-paper": "FT1 (paper, φ₂ = 0.45)", "FT-0.28": "FT2 (φ₂ = 0.28, AIF mean)",
              "FT-0.65": "FT3 (φ₂ = 0.65)",
              "PI": "Perfect information baseline (PI*)",
-             "PI-nominal": "PI* tuned at nominal demand",
              "RF-paper": "RF (paper gain)", "RF-tuned": "RF (tuned gain*)",
              "MP": "Cycle-based max pressure", "RW-tuned": "Real-time Webster (tuned*)",
              "AC": "AC", "AIF": "AIF"}

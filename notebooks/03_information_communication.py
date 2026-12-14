@@ -7,8 +7,10 @@ choose. The ``communication mechanism`` dropdown selects which channel is swept:
 * **Extra observations** (default): travellers natively see only the route
   they took; the controller relays the *true realised* route congestion (**CG**,
   queue ``L_r``) and/or signal green split (**SN**, ``phi_r``) of the routes they
-  did *not* take, folded into their end-of-day belief update. Settings
-  BL/CG/SN/CG+SN. Works with any controller and reaches every traveller.
+  did *not* take, folded into their end-of-day belief update; or, with live
+  congestion (**LC**), the current queues of both routes just before departure,
+  which inform only that day's choice. Settings BL/CG/SN/CG+SN/LC/LC+SN. Works
+  with any controller and reaches every traveller.
 * **Belief sharing**: the AIF controller shares its own forward-predicted
   belief: its queue belief (**QB**, ``N(L_hat, var)``) and/or planned green split
   (**SP**). A compliant traveller fuses that Gaussian into its posterior at
@@ -46,8 +48,11 @@ def _(mo):
         * **Extra observations** (default): travellers see only the route they
           took, so the controller relays the *true realised* congestion (**CG**,
           queue $L_r$) and/or signal split (**SN**, $\phi_r$) of the routes they
-          did *not* take, folded into their end-of-day belief update. This works
-          with any controller and reaches everyone.
+          did *not* take, folded into their end-of-day belief update. With live
+          congestion (**LC**) every traveller instead sees the *current* queues
+          of both routes just before departing and may re-choose; the live
+          reading is never stored in its belief. **LC+SN** adds the relayed
+          split. These work with any controller and reach everyone.
         * **Belief sharing**: the AIF controller shares its own forecast belief
           ($\mathcal N(\hat L,\widehat{\mathrm{var}})$, **QB**) and/or planned
           split ($\hat\phi$, **SP**); a compliant traveller *fuses* it into its
@@ -305,7 +310,7 @@ def _(
 
 @app.cell
 def _(figure_block, figure_placeholder, plot_sweep_metrics, results_by_setting):
-    # 2x2 grid layout (Xue's Experiment-3 Figure 1).
+    # 2x2 grid layout of the sweep overlay.
     fig_comm = (
         figure_placeholder("Communication settings overlay")
         if results_by_setting is None
@@ -318,8 +323,8 @@ def _(figure_block, figure_placeholder, plot_sweep_metrics, results_by_setting):
 @app.cell
 def _(figure_block, figure_placeholder, plot_belief_sd_sweep,
       results_by_setting):
-    # The value-of-information readout: traveller belief SD on TT_alpha /
-    # TT_beta / phi_alpha per setting (Xue's Experiment-3 uncertainty figure).
+    # The value-of-information readout: traveller belief SD on TT_alpha and the
+    # controller's belief SD per setting (the paper's belief-uncertainty figure).
     fig_belief_sd = (
         figure_placeholder("Belief uncertainty by setting")
         if results_by_setting is None
@@ -333,7 +338,8 @@ def _(figure_block, figure_placeholder, plot_belief_sd_sweep,
 def _(figure_block, figure_placeholder, plot_communication_cost,
       results_by_setting):
     # Total system cost per setting: the daily trend plus post-convergence
-    # mean +/- SD bars (the paper's Figure 8, replacing the placeholder chart).
+    # mean +/- SD bars; with the change chart below it covers the paper's
+    # system-cost-by-setting figure.
     fig_comm_cost = (
         figure_placeholder("System cost by setting")
         if results_by_setting is None
@@ -395,7 +401,7 @@ def _(figure_block, figure_placeholder, plot_within_day_by_setting,
 @app.cell
 def _(day_sel, figure_block, figure_placeholder, mo,
       plot_within_day_communication, results_by_setting, sweep_params):
-    # Xue's within-day communication grid: realised vs believed travel times
+    # Within-day communication grid: realised vs believed travel times
     # (travellers, routes alpha/beta) and queues (controller, L2/L6), one line
     # per setting, for the inspected day.
     fig_wd_comm = (
@@ -496,8 +502,10 @@ def _(mo):
         The overlay above shows *what* each setting converges to; the heatmaps
         below show *when within the day* travellers pick the intersection route
         $\alpha$ (share $P_\alpha$ over day $\times$ time-of-day), one column per
-        setting. Richer information should settle the pattern faster across the
-        learning days and reduce the mid-day diversion swing.
+        setting, followed by the same view of the queue $L_2$. Compare each
+        setting with the baseline: whether the pattern settles, and whether the
+        queue around the peak grows or shrinks, shows whether that information
+        steadies route choice or sets off correlated switching.
         """
     )
     return

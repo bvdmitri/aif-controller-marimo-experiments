@@ -79,11 +79,8 @@ days, 2000 travellers) the same ordering holds and the last two separate further
 
 This ordering is for these four controllers only. The paper also reports a perfect information
 baseline: the best constant or three-period fixed-time plan, tuned with knowledge of the demand. It
-is 1 to 9% cheaper than the Active Inference controller (7% at nominal demand), because it can hold
+costs 1 to 10% less than the Active Inference controller (8% at nominal demand), because it can hold
 the corner solution of sending the A–B traffic over the bypass, which never congests in this network.
-That advantage depends on re-tuning the plan for each demand level: the plan tuned at nominal demand,
-applied unchanged, is 17% and 45% costlier than the Active Inference controller at 1.2 and 1.4 times
-the nominal demand.
 Among the adaptive controllers the Active Inference controller is the cheapest at every demand level.
 The baseline, max pressure and real-time Webster are compared over ten seeds in `experiments/` (see
 [Reproducing the paper](#reproducing-the-paper)).
@@ -137,14 +134,14 @@ This writes vector PDFs and an `INDEX.md` into `paper_figures/`; the PDFs drop s
 |---|---|
 | Fig. 3 day-to-day learning profiles | `notebooks/01_coordination_mechanism.py` |
 | Fig. 4 within-day coupled profiles | `scripts/export_paper_figures.py` (export-only) |
-| Fig. 5 belief uncertainty by setting | `notebooks/03_information_communication.py` |
-| Fig. 6 queue `L2` heatmaps by setting | `scripts/export_paper_figures.py` (export-only) |
-| Fig. 7 system cost by setting | `notebooks/03_information_communication.py` |
+| Fig. 5 belief uncertainty by setting (BL, CG, SN, CG+SN, LC) | `scripts/export_paper_figures.py` (also in `notebooks/03_information_communication.py`) |
+| Fig. 6 queue `L2` heatmaps by setting (BL, CG, SN, CG+SN, LC) | `scripts/export_paper_figures.py` (export-only) |
+| Fig. 7 system cost by setting (ten seeds) | `experiments/paper_figures.py` |
 | Figs. 8–9 robustness to demand | `notebooks/05_robustness.py` |
 | Figs. 10–12 controller comparison | `experiments/paper_figures.py` |
-| Table 3 belief-level mechanism | `result.cohort` columns, full-scale Exp. 3 run |
+| Table 3 belief-level mechanism (ten seeds) | `experiments/results/summary.csv` (I6 runs) |
 | Table 5 controller metrics | `experiments/paper_tables.py` |
-| Table 6 cost relative to AIF by demand level | `experiments/paper_tables.py` |
+| Table 6 cost relative to the perfect information baseline by demand level | `experiments/paper_tables.py` |
 | Tables B.2–B.3 tuned benchmark settings, same-day forecast | `experiments/paper_tables.py` |
 | Table A.1 hyperparameters | `src/aif_traffic/parameters.py` (the single source of truth) |
 
@@ -155,9 +152,9 @@ day's inflows. The run summaries are committed, so the tables rebuild without re
 need the per-run cache, which the runner writes to `experiments/results/runs/`:
 
 ```bash
-uv run python experiments/run_experiments.py --only B    # benchmark runs (cached per run; hours)
+uv run python experiments/run_experiments.py              # all runs (cached per run; hours)
 uv run python experiments/paper_tables.py                 # Tables 5, 6, B.2, B.3 -> experiments/paper/
-uv run python experiments/paper_figures.py                # Figs. 10-12 -> experiments/paper/
+uv run python experiments/paper_figures.py                # Figs. 7, 10-12 -> experiments/paper/
 ```
 
 Notebooks are `00_introduction`, `01_coordination_mechanism`, `02_controller_benchmark`,

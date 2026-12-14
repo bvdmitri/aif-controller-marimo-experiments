@@ -1,9 +1,9 @@
 """Shared, semantic colour palette.
 
-One place defines what colour/label/abbreviation each *thing* gets (the four
-controllers, the three routes, and the four information-communication settings)
-so a controller (or route, or setting) keeps the **same** colour across every
-figure in the paper. Xue's review asks for this consistency repeatedly.
+One place defines what colour/label/abbreviation each *thing* gets (the
+benchmark controllers, the three routes, and the information-communication
+settings) so a controller (or route, or setting) keeps the **same** colour across
+every figure in the paper and the notebooks.
 
 Colours are served through small accessor functions rather than bare dicts so a
 later research-paper style can override them centrally (via
@@ -17,28 +17,54 @@ from __future__ import annotations
 from .style import active_style
 
 # --- controllers ------------------------------------------------------------
-# Keys match each controller's ``snapshot()["name"]`` (and the notebook keys).
-CTRL_ORDER: tuple[str, ...] = ("fixed_time", "reactive", "anticipatory", "aif")
+# Keys match the notebook keys (``aif_traffic.benchmark.ROSTER``); fixed_time,
+# reactive, anticipatory and aif also match the controllers' ``snapshot()["name"]``.
+# Order: the paper's benchmark tables (Section 5.5).
+CTRL_ORDER: tuple[str, ...] = (
+    "fixed_time", "fixed_time_028", "fixed_time_065", "perfect_info",
+    "reactive", "reactive_tuned", "max_pressure", "webster", "anticipatory", "aif",
+)
 CTRL_LABELS: dict[str, str] = {
-    "fixed_time": "Fixed-time (FT)",
+    "fixed_time": "Fixed-time, split 0.45 (FT1)",
+    "fixed_time_028": "Fixed-time, split 0.28 (FT2)",
+    "fixed_time_065": "Fixed-time, split 0.65 (FT3)",
+    "perfect_info": "Perfect information baseline (PI*)",
     "reactive": "Reactive feedback (RF)",
+    "reactive_tuned": "Reactive feedback, tuned gain (RF*)",
+    "max_pressure": "Cycle-based max pressure (MP)",
+    "webster": "Real-time Webster (RW*)",
     "anticipatory": "Anticipatory control (AC)",
     "aif": "Active Inference (AIF)",
 }
-# Short abbreviations for heatmap titles / compact legends (Xue, paper Table 3).
+# Short abbreviations for heatmap titles / compact legends (as in the paper;
+# a star marks a setting tuned per demand level).
 CTRL_ABBR: dict[str, str] = {
-    "fixed_time": "FT",
+    "fixed_time": "FT1",
+    "fixed_time_028": "FT2",
+    "fixed_time_065": "FT3",
+    "perfect_info": "PI*",
     "reactive": "RF",
+    "reactive_tuned": "RF*",
+    "max_pressure": "MP",
+    "webster": "RW*",
     "anticipatory": "AC",
     "aif": "AIF",
 }
-# Distinct but unbiased hues; every controller gets the same line weight so no
-# controller is visually favoured; colour only tells them apart.
+# Okabe-Ito hues as in the paper's benchmark figures (FT1 black, PI vermillion,
+# RF* blue, MP sky blue, RW* reddish purple, AC orange, AIF bluish green); the
+# table-only plans FT2, FT3 and the paper-gain RF get greys and a dark blue.
+# Every controller gets the same line weight so none is visually favoured.
 _CTRL_COLOURS_MARIMO: dict[str, str] = {
-    "fixed_time": "#9e9e9e",    # grey
-    "reactive": "#4393c3",      # blue
-    "anticipatory": "#ff9800",  # amber
-    "aif": "#1b5e20",           # green
+    "fixed_time": "#000000",
+    "fixed_time_028": "#666666",
+    "fixed_time_065": "#a6a6a6",
+    "perfect_info": "#D55E00",
+    "reactive": "#003f6b",
+    "reactive_tuned": "#0072B2",
+    "max_pressure": "#56B4E9",
+    "webster": "#CC79A7",
+    "anticipatory": "#E69F00",
+    "aif": "#009E73",
 }
 
 # --- routes -----------------------------------------------------------------
@@ -83,11 +109,18 @@ _COMM_COLOURS_MARIMO: dict[str, str] = {
 # when the paper is printed without colour. Applied for both styles (harmless on
 # screen, essential in print). Keyed the same way as the colours above; the most
 # important series in each family gets the solid line.
-_CTRL_LINESTYLES: dict[str, str] = {
-    "fixed_time": ":",       # dotted (non-adaptive baseline)
-    "reactive": "-.",        # dash-dot
-    "anticipatory": "--",    # dashed
-    "aif": "-",              # solid (the proposed controller)
+# Controller dash patterns follow the paper's benchmark figures.
+_CTRL_LINESTYLES: dict[str, object] = {
+    "fixed_time": (0, (1, 1.2)),            # dotted (non-adaptive plan)
+    "fixed_time_028": (0, (1, 2.6)),        # sparse dots
+    "fixed_time_065": (0, (2.5, 2.5)),      # even dashes
+    "perfect_info": (0, (5, 1.5)),          # long dash (reference)
+    "reactive": (0, (6, 1.5, 1, 1.5)),      # long dash-dot
+    "reactive_tuned": "-.",                 # dash-dot
+    "max_pressure": (0, (2, 1, 0.6, 1)),    # short dash-dot
+    "webster": (0, (4, 1, 1, 1, 1, 1)),     # dash-dot-dot
+    "anticipatory": "--",                   # dashed
+    "aif": "-",                             # solid (the proposed controller)
 }
 _COMM_LINESTYLES: dict[str, str] = {
     "BL": ":",       # dotted (reference)
@@ -116,7 +149,7 @@ def controller_colour(name: str) -> str:
     return _override("controller").get(name, _CTRL_COLOURS_MARIMO.get(name, "k"))
 
 
-def controller_linestyle(name: str) -> str:
+def controller_linestyle(name: str):
     return _CTRL_LINESTYLES.get(name, "-")
 
 

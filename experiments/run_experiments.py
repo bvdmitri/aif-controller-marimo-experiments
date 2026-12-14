@@ -36,8 +36,7 @@ B  benchmarks: tuned baselines, static comparison at five demand
    the demand profile exactly, which favours them. Max pressure is the cycle-based
    form of Anderson et al. (2018), real-time Webster the demand-based rule
    of Kouvelas et al. (2011). B1S repeats AC and AIF with the same-day
-   (oracle) forecast. B1N applies the PI plan tuned at nominal demand,
-   unchanged, at the other demand levels.
+   (oracle) forecast.
 
 Adding a controller: implement its spec + class in
 ``src/aif_traffic/control`` and register it in ``build_controller``; map its
@@ -511,12 +510,6 @@ def b_entries(S, tuned: dict) -> list[dict]:
             for sd in S.s10:
                 out.append(E("B1", f"{name}|x{dm:g}", S.cfg(controller=ctrl, demand_scale=dm,
                                                             seed=sd), ctrl=name, demand=dm))
-    # B1N: PI tuned at nominal demand, applied unchanged at the other levels.
-    pi_nom = {"type": "tod", "phi2": list(tuned[1.0]["SFT"])}
-    for dm in [d for d in S.demands if d != 1.0]:
-        for sd in S.s10:
-            out.append(E("B1N", f"PI-nominal|x{dm:g}", S.cfg(controller=pi_nom, demand_scale=dm,
-                                                              seed=sd), ctrl="PI-nominal", demand=dm))
     # B1S: AC and AIF with the same-day (oracle) forecast, for the appendix.
     for dm in S.demands:
         for name in ("AC", "AIF"):

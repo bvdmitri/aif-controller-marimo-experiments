@@ -22,6 +22,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 from aif_traffic.aggregation import build_daily_and_summary
+from aif_traffic.benchmark import ROSTER, benchmark_specs, is_constant_plan, paper_benchmark_tables
 from aif_traffic.parameters import (
     AIFControllerSpec,
     AnticipatoryControllerSpec,
@@ -33,7 +34,6 @@ from aif_traffic.parameters import (
     ObservationSignal,
     Params,
     PopulationParams,
-    ReactiveControllerSpec,
     SimParams,
 )
 from aif_traffic.plotting import (
@@ -62,12 +62,10 @@ from aif_traffic.simulator import run_experiment
 
 OUT_DIR = Path("/tmp/aif_controller_smoke")
 
-CONTROLLERS = {
-    "fixed_time": FixedTimeControllerSpec(),
-    "reactive": ReactiveControllerSpec(),
-    "anticipatory": AnticipatoryControllerSpec(phi_grid_size=5),
-    "aif": AIFControllerSpec(),
-}
+# The paper's benchmark roster (Section 5.5), as the benchmark notebook builds
+# it; AC on a coarse split grid to keep the smoke fast.
+CONTROLLERS = benchmark_specs(
+    ROSTER, ac_spec=AnticipatoryControllerSpec(phi_grid_size=5))
 
 
 def _save_figure(fig, name: str) -> None:
@@ -106,12 +104,33 @@ def smoke_controllers() -> None:
         _save_figure(plot_network_state(res.step, params.network, color_by="queue"),
                      f"network_queue_{name}.png")
         _save_figure(plot_route_share_over_days(res.step), f"route_share_{name}.png")
-    # Cross-controller comparison row (system cost + total queue) and the
-    # within-day queue-by-controller figure.
+    # The benchmark notebook's cross-controller charts and table.
+    from aif_traffic.plotting import (
+        controller_summary,
+        plot_change_vs_reference,
+        plot_controller_metrics,
+        plot_green_split_heatmaps_by_controller,
+    )
+
+    _save_figure(plot_controller_metrics(results), "controller_metrics.png")
+    bars = {k: v for k, v in results.items() if not is_constant_plan(k)}
+    _save_figure(plot_change_vs_reference(bars, "aif", n_last=3),
+                 "change_vs_aif.png")
     _save_figure(plot_controller_queue_comparison(results),
                  "controller_queue_comparison.png")
     _save_figure(plot_within_day_queue_by_controller(results),
                  "within_day_queue_by_controller.png")
+    _save_figure(plot_green_split_heatmaps_by_controller(results),
+                 "green_split_by_controller.png")
+    summ = controller_summary(results, reference="perfect_info")
+    assert len(summ) == len(ROSTER) and "dSC_vs_PI_pct" in summ.columns
+    # The paper's ten-seed tables, when the committed summaries are present.
+    try:
+        nominal, by_demand = paper_benchmark_tables()
+    except FileNotFoundError:
+        print("  (paper tables skipped: no committed run summaries)")
+    else:
+        assert len(nominal) == len(ROSTER) and not by_demand.empty
 
 
 def smoke_mechanism() -> None:

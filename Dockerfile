@@ -32,6 +32,11 @@ RUN uv sync --frozen --no-dev
 
 COPY notebooks/ ./notebooks/
 
+# The benchmark notebook reads the settings tuned per demand level and rebuilds
+# the paper's ten-seed tables from the committed run summaries.
+COPY experiments/analysis.py experiments/lib.py experiments/paper_tables.py ./experiments/
+COPY experiments/results/chosen.json experiments/results/summary.csv ./experiments/results/
+
 EXPOSE 2718
 
 CMD ["uv", "run", "marimo", "run", "notebooks", \

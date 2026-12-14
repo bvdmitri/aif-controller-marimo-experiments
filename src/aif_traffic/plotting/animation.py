@@ -243,8 +243,9 @@ def animate_controller_comparison(
             ax_q.plot(d["tau"], d["L2"], color="tab:blue", lw=1.0)
             ax_q.plot(d["tau"], d["L6"], color="tab:orange", lw=1.0)
             ax_q.set_ylim(0, q_max)
-            # Full controller name with abbreviation, not the raw snake_case key.
-            ax_q.set_title(wrap_label(controller_label(name)), fontsize=7.5)
+            # Controller name (just its abbreviation when there are many
+            # columns), not the raw snake_case key.
+            ax_q.set_title(wrap_label(controller_label(name, abbr=n > 4)), fontsize=7.5)
             ax_phi.plot(d["tau"], d["phi2"], color="tab:blue", lw=1.0)
             ax_phi.plot(d["tau"], d["phi6"], color="tab:orange", lw=1.0)
             ax_phi.set_ylim(0, phi_max * 1.05)

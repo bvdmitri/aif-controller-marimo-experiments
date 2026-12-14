@@ -1,10 +1,9 @@
 \begin{table}[ht!]
 \centering
-\caption{System cost of each benchmark relative to AIF at four demand levels (\%, mean
-$\pm$ standard deviation of the paired difference over 10 seeds; positive: AIF is
-cheaper). The first row gives the cost of AIF. $^{*}$Re-tuned at
-every demand level on five separate seeds (\ref{appendix:benchmark_params}); ``PI tuned at
-$1.0\times$'' applies the plan tuned at nominal demand unchanged at every level. Abbreviations as in
+\caption{System cost of each controller relative to the perfect information baseline PI at
+four demand levels (\%, mean $\pm$ standard deviation of the paired difference over 10 seeds;
+positive: PI is cheaper). The first row gives the cost of PI. $^{*}$Re-tuned at every demand
+level on five separate seeds (\ref{appendix:benchmark_params}). Abbreviations as in
 Table~\ref{tab:controller_metrics}.}
 \label{tab:controller_demand}
 \small
@@ -12,18 +11,18 @@ Table~\ref{tab:controller_metrics}.}
 \toprule
 Demand & $0.8\times$ & $1.0\times$ & $1.2\times$ & $1.4\times$ \\
 \midrule
-AIF cost (veh-min) & 47{,}987 & 56{,}302 & 79{,}581 & 133{,}579 \\
+PI$^{*}$ cost (veh-min) & 44{,}040 & 52{,}321 & 72{,}349 & 131{,}897 \\
 \midrule
-FT1 & $+103.0$\,\% $\pm$ 2.8\,\% & $+298.5$\,\% $\pm$ 3.3\,\% & $+389.0$\,\% $\pm$ 6.0\,\% & $+343.3$\,\% $\pm$ 2.8\,\% \\
-FT2 & $-0.3$\,\% $\pm$ 1.3\,\% & $+45.2$\,\% $\pm$ 1.7\,\% & $+109.7$\,\% $\pm$ 2.2\,\% & $+114.7$\,\% $\pm$ 1.3\,\% \\
-FT3 & $+905.4$\,\% $\pm$ 16.3\,\% & $+1300.5$\,\% $\pm$ 12.8\,\% & $+1362.1$\,\% $\pm$ 17.8\,\% & $+1103.5$\,\% $\pm$ 7.3\,\% \\
-PI$^{*}$ & $-8.2$\,\% $\pm$ 1.3\,\% & $-7.1$\,\% $\pm$ 1.0\,\% & $-9.1$\,\% $\pm$ 1.2\,\% & $-1.3$\,\% $\pm$ 0.4\,\% \\
-PI tuned at $1.0\times$ & $-7.6$\,\% $\pm$ 1.4\,\% & $-7.1$\,\% $\pm$ 1.0\,\% & $+16.6$\,\% $\pm$ 1.2\,\% & $+45.3$\,\% $\pm$ 0.7\,\% \\
-RF & $+26.4$\,\% $\pm$ 1.3\,\% & $+57.5$\,\% $\pm$ 2.2\,\% & $+54.4$\,\% $\pm$ 1.3\,\% & $+47.3$\,\% $\pm$ 0.9\,\% \\
-RF$^{*}$ & $+14.0$\,\% $\pm$ 1.2\,\% & $+14.8$\,\% $\pm$ 1.8\,\% & $+20.0$\,\% $\pm$ 1.6\,\% & $+23.1$\,\% $\pm$ 0.6\,\% \\
-MP & $+49.8$\,\% $\pm$ 2.4\,\% & $+53.1$\,\% $\pm$ 1.8\,\% & $+47.7$\,\% $\pm$ 2.9\,\% & $+42.0$\,\% $\pm$ 1.8\,\% \\
-RW$^{*}$ & $+13.2$\,\% $\pm$ 1.1\,\% & $+35.0$\,\% $\pm$ 2.5\,\% & $+42.0$\,\% $\pm$ 1.2\,\% & $+40.4$\,\% $\pm$ 0.8\,\% \\
-AC & $+8.4$\,\% $\pm$ 1.3\,\% & $+20.5$\,\% $\pm$ 5.5\,\% & $+10.5$\,\% $\pm$ 1.6\,\% & $+16.2$\,\% $\pm$ 0.3\,\% \\
+FT1 & $+121.2$\,\% $\pm$ 1.5\,\% & $+328.8$\,\% $\pm$ 2.5\,\% & $+437.9$\,\% $\pm$ 5.3\,\% & $+348.9$\,\% $\pm$ 1.6\,\% \\
+FT2 & $+8.7$\,\% $\pm$ 0.9\,\% & $+56.3$\,\% $\pm$ 1.2\,\% & $+130.6$\,\% $\pm$ 1.9\,\% & $+117.4$\,\% $\pm$ 0.8\,\% \\
+FT3 & $+995.3$\,\% $\pm$ 7.1\,\% & $+1{,}407.0$\,\% $\pm$ 8.8\,\% & $+1{,}508.2$\,\% $\pm$ 15.6\,\% & $+1{,}118.9$\,\% $\pm$ 4.7\,\% \\
+RF & $+37.7$\,\% $\pm$ 1.7\,\% & $+69.5$\,\% $\pm$ 1.6\,\% & $+69.9$\,\% $\pm$ 1.3\,\% & $+49.2$\,\% $\pm$ 0.8\,\% \\
+RF$^{*}$ & $+24.2$\,\% $\pm$ 1.4\,\% & $+23.5$\,\% $\pm$ 0.7\,\% & $+32.0$\,\% $\pm$ 1.4\,\% & $+24.7$\,\% $\pm$ 0.4\,\% \\
+MP & $+63.2$\,\% $\pm$ 1.4\,\% & $+64.7$\,\% $\pm$ 2.0\,\% & $+62.5$\,\% $\pm$ 2.5\,\% & $+43.8$\,\% $\pm$ 1.5\,\% \\
+RW$^{*}$ & $+23.4$\,\% $\pm$ 1.4\,\% & $+45.3$\,\% $\pm$ 2.0\,\% & $+56.2$\,\% $\pm$ 1.4\,\% & $+42.2$\,\% $\pm$ 1.0\,\% \\
+AC & $+18.1$\,\% $\pm$ 1.7\,\% & $+29.7$\,\% $\pm$ 6.4\,\% & $+21.5$\,\% $\pm$ 1.2\,\% & $+17.6$\,\% $\pm$ 0.5\,\% \\
+\midrule
+AIF & $+9.0$\,\% $\pm$ 1.5\,\% & $+7.6$\,\% $\pm$ 1.2\,\% & $+10.0$\,\% $\pm$ 1.5\,\% & $+1.3$\,\% $\pm$ 0.4\,\% \\
 \bottomrule
 \end{tabular}
 \end{table}

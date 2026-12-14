@@ -27,9 +27,10 @@ def _(mo):
 
         This repository is the interactive companion to the paper extending our
         IWAI route-choice work with a **macro-layer signal controller**. The
-        question it explores: how should an Active Inference signal controller
-        *communicate* with Active Inference travellers, which information is most
-        useful to share, and what happens when travellers **ignore** it?
+        questions it explores: how do an Active Inference signal controller and
+        Active Inference travellers coordinate through the shared network, which
+        information is useful to give travellers, and how does the controller
+        compare with established signal-control strategies?
 
         The network is a single signalised intersection with a bypass. Travellers
         from $A$ to $B$ choose between
@@ -58,12 +59,18 @@ def _(mo):
           only the route it took, and chooses by minimising Expected Free
           Energy over its predicted travel time.
 
-        * **Macro layer (controller).** A **pluggable** signal controller. Four
+        * **Macro layer (controller).** A **pluggable** signal controller. All
           controllers share one interface so they can be swapped and compared:
 
-          * **fixed-time**: a constant split (non-adaptive);
-          * **reactive**: shifts green toward the longer queue (SCOOT-like);
-          * **anticipatory**: predictive grid search over the split;
+          * **fixed-time** (FT1, FT2, FT3): a constant split (non-adaptive);
+          * **perfect information baseline** (PI\*): one split per third of the
+            day, chosen by replaying the same day with the true demand and the
+            travellers' responses; a non-deployable reference;
+          * **reactive** (RF, RF\*): shifts green toward the longer queue
+            (SCOOT-like);
+          * **cycle-based max pressure** (MP) and **real-time Webster** (RW\*):
+            queue- and arrival-based adaptive rules;
+          * **anticipatory** (AC): predictive grid search over the split;
           * **AIF**: the Active Inference controller (implemented): a Gaussian
             belief over the junction queues $(L_2, L_6)$ and split selection by
             minimising the Expected Free Energy toward a preferred *empty,
@@ -79,15 +86,20 @@ def _(mo):
         r"""
         ## Communication and compliance
 
-        The controller has a network-wide view and can share it through **two
-        distinct channels**:
+        The controller has a network-wide view and can share it with
+        travellers:
 
         * **Extra observations** (CG / SN): travellers natively see only the
           route they took; the controller relays the *true realised* route
           congestion $L_r$ (**CG**) and/or signal split $\phi_r$ (**SN**) of the
           routes they did *not* take, folded into their end-of-day belief update.
           Reaches every traveller and works with any controller.
-        * **Controller-belief broadcast** (QB / SP): the AIF controller shares
+        * **Live congestion** (LC, and LC+SN with the relayed split): just
+          before departing, every traveller sees the *current* queues of both
+          routes and may re-choose; the live reading informs only that day's
+          choice and is never stored in its belief.
+        * **Controller-belief broadcast** (QB / SP, exploratory, not part of the
+          paper's experiments): the AIF controller shares
           its own *belief* before travellers choose: its forward-predicted queue
           belief $\mathcal N(\hat L,\widehat{\mathrm{var}})$ (**QB**) and/or its
           planned green split $\hat\phi$ (**SP**). A compliant traveller *fuses*
@@ -116,14 +128,18 @@ def _(mo):
            the shared network within a day and across days. Establishes the
            behavioural baseline.
         2. **`02_controller_benchmark`**: compare the AIF controller against
-           fixed-time, reactive, and anticipatory controllers (cost, queues,
-           signal stability). The core result: AIF outperforms the baselines.
+           the paper's benchmark (FT1 to FT3, PI\*, RF, RF\*, MP, RW\*, AC) on
+           cost, who carries it, queues and signal stability. In the paper's
+           ten-seed comparison AIF is the cheapest of the adaptive controllers at
+           every demand level and the smoothest of them at nominal demand; only
+           the non-deployable PI\* is cheaper, with the AIF cost 1 to 10% above
+           it.
         3. **`03_information_communication`**: vary *what travellers learn about
            the network*. By default, relay the true realised congestion/split of
-           the routes they did not take (BL / CG / SN / CG+SN, the **extra
-           observations** channel); optionally instead share the AIF controller's
-           own forecast belief (BL / QB / SP / QB+SP, fused at decision time).
-           Measure the value of information.
+           the routes they did not take, or the live queues before departure
+           (BL / CG / SN / CG+SN / LC / LC+SN); optionally instead share the AIF
+           controller's own forecast belief (BL / QB / SP / QB+SP, fused at
+           decision time). Measure the value of information.
         4. **`05_robustness`**: fix the AIF controller and re-run the coupled
            system across **traffic-demand scales**, checking that the two layers
            keep coordinating rather than relying on a single fixed operating

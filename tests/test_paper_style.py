@@ -59,7 +59,8 @@ def test_style_switch_does_not_leak():
     # Back to the marimo look: sans family, marimo colours, marimo width.
     assert mpl.rcParams["font.family"] == ["Arial"]
     assert style.active_style().text_w == pytest.approx(4.8)
-    assert palette.controller_colour("aif") == "#1b5e20"  # marimo green
+    assert palette.route_colour("alpha") == "tab:blue"  # marimo route colour
+    assert palette.controller_colour("aif") == "#009E73"  # shared with the paper
 
 
 def test_charts_render_at_paper_width():

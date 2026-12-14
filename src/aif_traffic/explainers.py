@@ -1,10 +1,9 @@
 """Simulation-mechanics explainers rendered at the end of simulation notebooks.
 
 Centralised prose so the per-notebook "How the simulation actually works" cells
-share one source of truth. Right now the repository ships only the markdown
-landing page (notebook 00), so there are no per-notebook addenda yet; this
-module grows as the experiment notebooks are added, in lockstep with the code
-paths they describe.
+share one source of truth: a shared description of the coupled loop plus one
+addendum per experiment notebook, kept in lockstep with the code paths they
+describe.
 
 Public API mirrors the IWAI companion repo:
 
@@ -90,10 +89,10 @@ stationary is on, the traveller/controller **window sliders have no effect**.
 
 By default travellers also observe a *noisy* trip, a small measurement noise on
 the realised travel time / queue / green split, and route choice is a finite
-sample, so realised shares jitter day to day. The **"noise-free environment"**
-toggle removes all of this (exact observations, deterministic route choice,
-identical demand each day) for clean, reproducible convergence; it is off by
-default (a realistic run is noisy).
+sample, so realised shares jitter day to day. Setting the **noise regime** to
+*off* removes all of this (exact observations, deterministic route choice,
+identical demand each day) for clean, reproducible convergence; the default is
+*medium* (a realistic run is noisy).
 
 **Controller$\to$traveller communication channels.** The controller has a
 network-wide view and can share it in two distinct ways.
@@ -105,7 +104,13 @@ network-wide view and can share it in two distinct ways.
   (gated so first-hand experience stays authoritative). This reaches **every**
   traveller and works with **any** controller. The baseline (**BL**) relays
   nothing.
-- *Controller-belief broadcast* (QB / SP): the controller has its own
+- *Live congestion* (LC): within the day, just before departing, every
+  traveller sees the **current** queues of both routes, fuses them into a
+  transient copy of its posterior and may re-choose its route. The live reading
+  is never stored in the smoother, so it informs only that day's choice;
+  **LC+SN** combines it with the relayed green split.
+- *Controller-belief broadcast* (QB / SP, an exploratory option that is not part
+  of the paper's experiments): the controller has its own
   *belief* (a probability distribution) about the upcoming day. Before
   travellers choose, it shares its forward-predicted queue belief
   $\mathcal N(\hat L,\widehat{\mathrm{var}})$ (**QB**) and/or its planned green
@@ -165,23 +170,48 @@ time-of-day inspection sliders.
 """
 
 _COMPARISON = r"""
-### Comparing the four controllers
+### The controllers in the benchmark
 
-The same network and demand are run under four signal controllers, swapping only
-`params.controller`:
+The same network and demand are run under the controllers of the paper's
+benchmark (Section 5.5), swapping only `params.controller`
+(`aif_traffic.benchmark.benchmark_specs`):
 
-- **Fixed-time** holds a constant green split; non-adaptive.
-- **Reactive (SCOOT-like)** shifts green toward the longer queue each interval.
-- **Anticipatory (predictive)** re-optimises each control interval: it
+- **FT1, FT2, FT3** hold a constant split for the whole day, giving the A--B
+  movement $\bar\phi_2 = 0.45$ (an even split of the usable green), $0.28$ and
+  $0.65$; non-adaptive.
+- **PI\*** (perfect information baseline) holds one split in each third of the
+  day (minutes 0--100, 100--200, 200--300). The three splits are chosen by
+  simulating every candidate plan with the true demand profile and the
+  travellers' responses to it, i.e. by replaying the same situation over and
+  over, which is not possible in practice. PI\* is therefore not a deployable
+  controller but a reference for the lowest cost a fixed plan can attain; the
+  paper's benchmark tables report every controller relative to it.
+- **RF** (reactive, SCOOT-like) shifts green toward the longer queue each
+  interval with the paper gain $k_L = 10^{-3}$; **RF\*** uses the gain tuned for
+  the demand level.
+- **MP** (cycle-based max pressure, Anderson et al. 2018) gives all green above
+  the minimum to the movement with the higher pressure, computed from the mean
+  queues over the previous interval.
+- **RW\*** (real-time Webster, Kouvelas et al. 2011) splits green in proportion
+  to the flow ratios measured over a past arrival window, tuned per demand level.
+- **AC** (anticipatory, predictive) re-optimises each control interval: it
   grid-searches the constant split minimising predicted system cost over a
   rollout horizon from the current queues (receding horizon, point estimate).
 - **AIF (proposed)** keeps a belief over the junction queues and minimises the
   Expected Free Energy (risk minus information gain) each control interval,
-  the belief-propagated counterpart of the anticipatory controller (Section 4.2).
+  the belief-propagated counterpart of the anticipatory controller.
 
-The *summary table* collects, per controller, mean cost, day-to-day cost
-stability ($\mathrm{std}$ of daily cost), mean signal variation, and mean peak
-queue. A per-chart "how to read" guide is appended automatically below.
+Starred settings were tuned per demand level on separate seeds; the live run
+uses the tuned level nearest the demand-scale slider. AC and AIF forecast their
+inflows from the previous day's inflows by default, as in the paper's
+benchmark; the forecast control switches them to the same day's planned
+inflows. The other controllers do not forecast.
+
+The *summary table* collects, per controller, mean cost (and, when PI\* runs,
+its change relative to PI\*), day-to-day cost stability ($\mathrm{std}$ of
+daily cost), mean signal variation, and mean peak queues. The two *paper* tables
+at the end rebuild the paper's ten-seed results from the committed run
+summaries. A per-chart "how to read" guide is appended automatically below.
 """
 
 _COORDINATION = r"""
@@ -215,7 +245,7 @@ mechanism* dropdown selects which of two channels is swept.
 intersection, the green split) of the route it actually took that day, and learns
 nothing first-hand about the other route. This channel relays the **true realised
 values** of the routes the traveller did *not* take, folded into its end-of-day
-belief update (its rolling-window smoother), comparing four settings:
+belief update (its rolling-window smoother); the settings compared are:
 
 - **BL (baseline)**: nothing relayed; each traveller keeps its partial view.
 - **CG (route congestion)**: the realised route queue $L_r(d,t)$ of the
@@ -283,6 +313,10 @@ Two views, one coloured line per demand scale:
   $\phi_2$, and the daily total system cost (with the controller's cost-belief SD
   on a right axis). Each load should re-settle to its own stable route split and
   signal policy, with cost and controller uncertainty falling together as before.
+
+Settling here is an empirical observation for this network and the loads
+tested, not a guarantee: the paper repeats the runs over ten seeds and a wider
+range of demand (up to 1.6x) and reports the residual drift of the daily cost.
 
 A per-chart "how to read" guide is appended automatically below.
 """
@@ -426,7 +460,10 @@ CHART_GUIDE: dict[str, dict] = {
         "slider": None,
         "what": "Three stacked day-series, one line per controller: daily system "
         "cost, daily peak total queue L_2+L_5+L_6, and daily green-split variation "
-        "sum_t|phi_2(t)-phi_2(t-1)|.",
+        "sum_t|phi_2(t)-phi_2(t-1)|. The cost and queue panels switch to a "
+        "logarithmic axis when the controllers differ by more than a factor of "
+        "five; with more than four controllers the legend uses the abbreviations "
+        "(FT1, PI*, RF*, MP, RW*, AC, AIF, ...).",
         "read": "Compare the lines within each panel. Lower cost and lower peak "
         "queue are better, and lower variation means a steadier signal; read the "
         "cost/queue panels together with the variation panel.",
@@ -434,11 +471,15 @@ CHART_GUIDE: dict[str, dict] = {
     "plot_green_split_heatmaps_by_controller": {
         "title": "Green split by controller",
         "slider": None,
-        "what": "One green-split heatmap per controller (phi_2 over day x "
-        "time-of-day) on a shared colour scale.",
-        "read": "Columns are controllers, so the policies can be read side by side; "
+        "what": "One square green-split heatmap per controller (phi_2 over day x "
+        "time-of-day) on a shared colour scale, at most three per row. Constant "
+        "fixed-time plans (FT1 to FT3), which would be a single flat colour, are "
+        "left out.",
+        "read": "Panels are controllers, so the policies can be read side by side; "
         "within each, X = day and Y = minute. The shared scale makes intensities "
-        "comparable between controllers.",
+        "comparable between controllers. Horizontal bands are a plan that changes "
+        "only at fixed times of day; speckle or stripes that change from one "
+        "interval or day to the next are a split that switches often.",
     },
     "plot_sweep_metrics": {
         "title": "Sweep metrics",
@@ -455,15 +496,17 @@ CHART_GUIDE: dict[str, dict] = {
     "plot_belief_sd_sweep": {
         "title": "Belief uncertainty by setting",
         "slider": None,
-        "what": "Two stacked day-series, one line per swept variant: (top) the "
+        "what": "Two side-by-side day-series, one line per swept variant (the "
+        "information settings BL/CG/SN/CG+SN/LC/LC+SN by default): (a) the "
         "travellers' daily mean posterior SD on the intersection travel time "
-        "TT_alpha, and (bottom) the controller's posterior SD on the total system "
-        "travel time TT^tot (its system-cost belief SD, in veh-min).",
+        "TT_alpha, and (b) the controller's posterior SD on its believed daily "
+        "junction queueing delay on L_2 and L_6 (its system-cost belief SD, in "
+        "veh-min).",
         "read": "Falling curves mean that agent layer is getting surer of that "
-        "quantity. Compare a variant against the baseline: route-congestion "
-        "information should shrink the traveller curve (top), while signal "
-        "information should sharpen the controller's total-travel-time belief "
-        "(bottom); the direct value-of-information readout.",
+        "quantity. Compare each variant with the baseline on both panels: a "
+        "setting can sharpen one layer's belief while widening the other's, so "
+        "read (a) and (b) together rather than as a single value-of-information "
+        "score.",
     },
     "plot_communication_cost": {
         "title": "System cost by setting",
@@ -484,7 +527,8 @@ CHART_GUIDE: dict[str, dict] = {
         "title": "Change against the reference: who pays",
         "slider": None,
         "what": "Grouped bars, one cluster per setting (information notebook, "
-        "reference BL) or per controller (benchmark notebook, reference AIF). "
+        "reference BL) or per controller (benchmark notebook, reference AIF, "
+        "without the constant fixed-time plans). "
         "Within a cluster: the change in daily system cost (dark grey) and in the "
         "mean travel time of the A-B travellers (blue) and of the C-D stream "
         "(orange), in percent of the reference, averaged over the steady-state "
@@ -518,28 +562,34 @@ CHART_GUIDE: dict[str, dict] = {
         "slider": None,
         "what": "Two day-series panels, one line per controller (full names in "
         "the legend): (a) daily system cost, and (b) the daily total network "
-        "queue L_2+L_5+L_6: the within-day mean total queue as a solid line with "
-        "the within-day min--max range shaded.",
+        "queue L_2+L_5+L_6, as the within-day mean. With at most four "
+        "controllers on a linear axis, the within-day min--max range is shaded. "
+        "Either panel switches to a logarithmic axis when the controllers differ "
+        "by more than a factor of five.",
         "read": "Compare controllers within each panel: lower cost and lower "
-        "total queue are better, and a narrower band on (b) means the total queue "
-        "varies less within the day.",
+        "total queue are better; where bands are shown, a narrower band on (b) "
+        "means the total queue varies less within the day.",
     },
     "plot_within_day_queue_by_controller": {
         "title": "Within-day queue by controller",
         "slider": None,
-        "what": "One square panel per controller (FT/RF/AC/AIF), sharing a "
-        "y-axis: the within-day realised queue on the three critical links L_2 "
-        "(A--B intersection), L_5 (A--B bypass) and L_6 (C--D) at a "
-        "representative day.",
-        "read": "Compare the panels on the common scale: a controller that keeps "
-        "all three link queues low and balanced across the day, without a single "
-        "movement spiking, is coordinating the competing streams well.",
+        "what": "Two panels for the last recorded day, one line per controller: "
+        "the within-day queue on the A--B intersection approach L_2 (a) and on "
+        "the C--D approach L_6 (b), as read by the detectors the controllers "
+        "observe. The bypass L_5 is not drawn: its capacity exceeds the A--B "
+        "demand, so it does not queue under any controller.",
+        "read": "Compare the lines within each panel: a controller whose L_2 and "
+        "L_6 both stay low through the demand peak serves the two competing "
+        "movements; a line that keeps rising on one panel is a movement that is "
+        "starved of green.",
     },
     "plot_route_choice_heatmaps": {
         "title": "Route-choice heatmaps",
         "slider": None,
-        "what": "One heatmap per swept variant: the intersection-route share "
-        "P_alpha over (day x time-of-day), on a shared colour scale pinned to [0, 1].",
+        "what": "One heatmap per swept variant (the information settings "
+        "BL/CG/SN/CG+SN/LC/LC+SN by default): the intersection-route share "
+        "P_alpha over (day x time-of-day), on a shared colour scale pinned to "
+        "[0, 1], or the queue L_2 on a shared scale from zero.",
         "read": "Columns are variants; X = day and Y = minute. The colour shows when "
         "within the day travellers pick the intersection and how that pattern settles "
         "across the run.",
@@ -588,9 +638,10 @@ CHART_GUIDE: dict[str, dict] = {
     "animate_controller_comparison": {
         "title": "Controller comparison animation",
         "slider": None,
-        "what": "An animation, one frame per day, with one column per controller: "
-        "within-day queues (top) and green split (bottom), on shared axes across "
-        "frames and controllers.",
+        "what": "An animation, one frame per day, with one column per controller "
+        "(abbreviated titles when more than four): within-day queues L_2 and L_6 "
+        "(top) and green split (bottom), on shared axes across frames and "
+        "controllers.",
         "read": "Play it to compare how the controllers' within-day behaviour "
         "evolves over the run on a common scale.",
     },
@@ -772,12 +823,35 @@ TABLE_GUIDE: dict[str, dict] = {
     "controller_summary": {
         "title": "Controller summary",
         "what": "One row per controller: mean and day-to-day std of the daily "
-        "system cost, the green-split variation (mean and std, signal "
-        "stability), the mean daily peak queue L_2+L_5+L_6, and the mean daily peak "
-        "on the C--D movement L_6.",
+        "system cost (and, when PI* is selected, the mean cost relative to PI* "
+        "in percent, `dSC_vs_PI_pct`), the green-split variation (mean and std, "
+        "signal stability), the mean daily peak queue L_2+L_5+L_6, and the mean "
+        "daily peak on the C--D movement L_6.",
         "read": "Compare controllers row by row: lower `mean_SC` is cheaper, "
         "lower `*_signal_variation` is a steadier signal, lower peak-queue "
         "columns mean less congestion. Pairs with the controller-metrics chart.",
+    },
+    "paper_benchmark_nominal": {
+        "title": "Paper results at nominal demand (ten seeds)",
+        "what": "The paper's steady-state benchmark table at nominal demand, from "
+        "the committed ten-seed run summaries: per controller the mean cost and "
+        "its SD across seeds, the mean seed-paired cost difference relative to the "
+        "perfect information baseline PI* (`vs PI [%]`, empty for PI* itself), "
+        "the day-to-day cost SD, the mean daily peak queue L_2+L_5+L_6 and peak "
+        "L_6, and the within-day green-split variation sum|dphi2|.",
+        "read": "A positive `vs PI [%]` is the extra cost over the reference that "
+        "no deployable controller can match; compare the deployable controllers "
+        "with one another on that column and on the stability columns.",
+    },
+    "paper_benchmark_by_demand": {
+        "title": "Paper results by demand level (ten seeds)",
+        "what": "The paper's cost comparison at demand 0.8x to 1.4x: the first row "
+        "is the cost of PI* (re-tuned at every level), each other row a "
+        "controller's mean seed-paired cost difference relative to PI* in percent, "
+        "plus or minus its SD across the ten seeds.",
+        "read": "Read a row across the columns to see how a controller's distance "
+        "from the reference changes with the load; compare rows within a column "
+        "to rank the controllers at that demand.",
     },
     "communication_summary_table": {
         "title": "Communication summary",
@@ -803,7 +877,8 @@ TABLE_GUIDE: dict[str, dict] = {
 # and the end-of-notebook guide).
 NOTEBOOK_TABLES: dict[str, tuple[str, ...]] = {
     "coordination_mechanism": ("run_summary_table",),
-    "controller_benchmark": ("controller_summary",),
+    "controller_benchmark": ("controller_summary", "paper_benchmark_nominal",
+                             "paper_benchmark_by_demand"),
     "information_communication": ("communication_cost_table",
                                   "communication_summary_table"),
     "robustness": (),

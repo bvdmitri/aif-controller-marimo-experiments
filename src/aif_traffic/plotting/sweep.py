@@ -117,8 +117,8 @@ def plot_sweep_metrics(
     per-setting colours for BL/CG/SN/CG+SN, else a viridis ramp).
 
     ``layout``: ``"stacked"`` (default) is the tall Nx1 column used by the
-    demand / compliance sweeps; ``"grid"`` is the two-column arrangement Xue
-    asks for in the information-communication experiment.
+    demand / compliance sweeps; ``"grid"`` is the two-column arrangement used
+    in the information-communication experiment.
     """
     items = list(results_by_label.items())
     colours = _colours_for_labels([lab for lab, _ in items])
@@ -275,13 +275,13 @@ def plot_belief_sd_sweep(results_by_label: Mapping[str, object]):
         (r"traveller SD on $TT_\alpha$ [min]", _trav_alpha_sd),
         (r"controller SD on queue delay [veh-min]", _ctrl_tot_sd),
     ]
-    # Side-by-side (1x2) so the two SD panels are roughly square rather than
-    # two stacked full-width strips (paper Figure 6 redesign). Each panel has
-    # its own "day" axis since they sit next to one another.
+    # Side-by-side (1x2), as in the paper's belief-uncertainty figure, so the
+    # two SD panels are roughly square rather than two stacked full-width strips.
+    # Each panel has its own "day" axis since they sit next to one another.
     fig, axes = plt.subplots(
         1, len(panels), figsize=(text_w(), text_w() * 0.44),
     )
-    # Slightly enlarged fonts (Xue's review: the panel read a little flat).
+    # Slightly enlarged fonts, so the panel does not read flat.
     for ax, (ylabel, fn) in zip(axes, panels):
         for (label, res), colour, ls in zip(items, colours, styles):
             s = fn(res)
@@ -298,9 +298,9 @@ def plot_belief_sd_sweep(results_by_label: Mapping[str, object]):
     panel_label(axes[1], "b")
     light_borders(axes)
 
-    # Shared legend outside, above both panels (Xue's review: (a) and (b) use
-    # the same variants, so one legend above the pair replaces the former
-    # in-panel legend). Two columns keep the full communication names from
+    # Shared legend outside, above both panels ((a) and (b) use the same
+    # variants, so one legend above the pair replaces the former in-panel
+    # legend). Two columns keep the full communication names from
     # overflowing the figure width.
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles=handles, labels=labels, loc="upper center",
@@ -315,7 +315,7 @@ def plot_communication_cost(results_by_label: Mapping[str, object],
     """Total system cost per information-communication setting: trend + summary.
 
     Two panels, so the day-to-day behaviour and the steady-state numbers sit
-    side by side (the paper's Figure 8, replacing the placeholder bar chart):
+    side by side (replacing an earlier placeholder bar chart):
 
     * (a) the daily total system cost over the learning horizon, one line per
       setting (BL/CG/SN/CG+SN, palette colours + dash patterns); the

@@ -124,7 +124,23 @@ DESCRIPTIONS: dict[str, str] = {
         r"preference. Smaller $\to$ less tolerant of any residual queue."
     ),
     "phi_grid": "Number of candidate green splits the AIF controller scores each decision.",
-    "k_L": "Reactive (SCOOT-like) feedback gain on the queue imbalance $L_2-L_6$.",
+    "k_L": (
+        "Gain of the reactive (SCOOT-like) feedback RF on the queue imbalance "
+        r"$L_2-L_6$ ($10^{-3}$ in the paper). The tuned RF* ignores it and uses "
+        "the gain tuned for the demand level."
+    ),
+    "controllers": (
+        "Which controllers of the paper's benchmark to run. The default is the "
+        "set the paper plots (FT1, PI*, RF*, MP, RW*, AC, AIF); FT2, FT3 and the "
+        "paper-gain RF appear in its tables only. Each added controller is "
+        "another full run."
+    ),
+    "forecast": (
+        "Inflow forecast of the model-based controllers AC and AIF. The paper's "
+        "benchmark forecasts from the **previous day's** inflows; the **same "
+        "day's** planned inflows are the setting of its appendix comparison and "
+        "of the other experiments. The other controllers do not forecast."
+    ),
 }
 
 
@@ -219,6 +235,29 @@ def k_L():
     return mo.ui.slider(1e-4, 5e-3, step=1e-4, value=1e-3, label="reactive k_L")
 
 
+def controllers():
+    """Benchmark controllers to run: options map the paper abbreviations to the
+    roster keys of :mod:`aif_traffic.benchmark` (``.value`` is a list of keys)."""
+    from .benchmark import PAPER_FIGURE_SET, ROSTER
+    from .plotting.palette import controller_label
+
+    options = {controller_label(k): k for k in ROSTER}
+    return mo.ui.multiselect(
+        options=options,
+        value=[controller_label(k) for k in PAPER_FIGURE_SET],
+        label="controllers",
+    )
+
+
+def forecast():
+    return mo.ui.dropdown(
+        options={"previous day's inflows": "previous_day",
+                 "same day's planned inflows": "oracle"},
+        value="previous day's inflows",
+        label="AC / AIF inflow forecast",
+    )
+
+
 # ---------------------------------------------------------------------------
 # Canonical layout: fixed order + grouping. ``standard_panel`` renders only the
 # controls that were passed, so notebooks select a subset but the structure,
@@ -234,6 +273,7 @@ _GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "stationary", "traveller_window", "controller_window",
     )),
     ("Communication", ("comm_mechanism", "compliance")),
+    ("Benchmark", ("controllers", "forecast")),
     ("AIF controller", ("gamma", "omega", "sigma_pref", "phi_grid", "k_L")),
 )
 

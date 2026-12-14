@@ -6,7 +6,8 @@ Usage (from the repo root)::
     uv run python experiments/paper_figures.py --quick   # from the --quick results
 
 * ``green_split_controllers.pdf``: green split phi_2 over day x time of day,
-  one square panel per controller (2 x 4), nominal demand, seed 42;
+  one square panel per adaptive controller and PI (2 x 3; the constant FT1 is
+  omitted), nominal demand, seed 42;
 * ``within_day_queue_controllers.pdf``: within-day queues on L2 and L6 (rows)
   at demand x0.8--x1.4 (columns) on the last day, seed 42, one line per
   controller;
@@ -89,12 +90,13 @@ def _save(fig, out: Path, name: str):
 
 
 def fig_green_split(out: Path):
-    ctrls = [c for c in FIG_CTRLS if len(A.sel("B1", ctrl=c, demand=1.0))]
+    # FT1 is a constant split (one flat colour), so it is left out: 2 x 3 panels.
+    ctrls = [c for c in FIG_CTRLS if c != "FT-paper" and len(A.sel("B1", ctrl=c, demand=1.0))]
     piv = {c: _step(c, 1.0)[0].pivot_table(index="tau", columns="day", values="phi2")
            for c in ctrls}
     vmax = max(float(p.values.max()) for p in piv.values())
     w = text_w()
-    fig, axes = plt.subplots(2, 4, figsize=(w, 0.56 * w), sharex=True, sharey=True,
+    fig, axes = plt.subplots(2, 3, figsize=(w, 0.62 * w), sharex=True, sharey=True,
                              layout="constrained")
     im = None
     for ax, c in zip(axes.flat, ctrls):
