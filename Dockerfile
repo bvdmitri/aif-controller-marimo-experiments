@@ -25,6 +25,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_COMPILE_BYTECODE=1 \
     MARIMO_DEPLOY=1
 
+# Liberation Sans has Arial's metrics: the charts ask for Arial first and lay
+# out the same with it (the slim image ships no Arial).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-liberation \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 # Install dependencies first so that notebook-only edits don't bust the
@@ -32,7 +38,10 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 COPY src/ ./src/
 
-RUN uv sync --frozen --no-dev
+# Importing pyplot once builds matplotlib's font cache into the image, so the
+# first chart a visitor opens does not wait for it.
+RUN uv sync --frozen --no-dev \
+    && uv run --no-sync python -c "import matplotlib.pyplot"
 
 COPY notebooks/ ./notebooks/
 

@@ -26,6 +26,9 @@ dist/
 outputs/
 !outputs/.gitkeep
 
+# Usage logs written by the served notebooks (docker-compose.yml)
+usage-logs/
+
 # OS / editors
 .DS_Store
 .idea/

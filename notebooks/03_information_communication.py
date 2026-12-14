@@ -25,7 +25,10 @@ app = marimo.App(width="medium")
 def _():
     import marimo as mo
 
-    return (mo,)
+    from aif_traffic.usage_log import usage_log
+
+    usage = usage_log("03_information_communication")
+    return mo, usage
 
 
 @app.cell
@@ -215,6 +218,7 @@ def _(
     sweep_progress_bar,
     time_step,
     traveller_window,
+    usage,
     warmup,
 ):
     if not run_btn.value:
@@ -285,9 +289,14 @@ def _(
             }
         results_by_setting = {}
         sweep_params = _base
-        with sweep_progress_bar(
-            len(_settings), _base.sim, title="communication settings"
-        ) as _bar:
+        with (
+            usage.run("information", settings=list(_settings), demand=_scale,
+                      days=_base.sim.days, seed=_base.sim.seed,
+                      compliance=float(compliance.value)),
+            sweep_progress_bar(
+                len(_settings), _base.sim, title="communication settings"
+            ) as _bar,
+        ):
             for _name, _p in _settings.items():
                 # Snapshot every day so the per-setting belief-vs-realised chart
                 # has the travellers' posterior on the days it overlays.

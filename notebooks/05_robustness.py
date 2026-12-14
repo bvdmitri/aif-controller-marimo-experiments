@@ -16,7 +16,10 @@ app = marimo.App(width="medium")
 def _():
     import marimo as mo
 
-    return (mo,)
+    from aif_traffic.usage_log import usage_log
+
+    usage = usage_log("05_robustness")
+    return mo, usage
 
 
 @app.cell
@@ -178,15 +181,19 @@ def _(
 
 @app.cell
 def _(DEMAND_SCALES, DemandParams, base_params, replace, run_btn,
-      run_experiment, seed, sweep_progress_bar):
+      run_experiment, seed, sweep_progress_bar, usage):
     # Demand sweep: re-run the coupled system at each peak-demand scale.
     # Result shape: {scale_label: ExperimentResult}.
     if not run_btn.value:
         results_by_demand = None
     else:
         results_by_demand = {}
-        with sweep_progress_bar(len(DEMAND_SCALES), base_params.sim,
-                                title="demand robustness") as _bar:
+        with (
+            usage.run("robustness", demands=list(DEMAND_SCALES),
+                      days=base_params.sim.days, seed=base_params.sim.seed),
+            sweep_progress_bar(len(DEMAND_SCALES), base_params.sim,
+                               title="demand robustness") as _bar,
+        ):
             for _s in DEMAND_SCALES:
                 _demand = replace(DemandParams(),
                                   d_AB_max=DemandParams().d_AB_max * _s,

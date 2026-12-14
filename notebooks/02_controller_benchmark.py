@@ -19,7 +19,10 @@ app = marimo.App(width="medium")
 def _():
     import marimo as mo
 
-    return (mo,)
+    from aif_traffic.usage_log import usage_log
+
+    usage = usage_log("02_controller_benchmark")
+    return mo, usage
 
 
 @app.cell
@@ -245,6 +248,7 @@ def _(
     sweep_progress_bar,
     time_step,
     traveller_window,
+    usage,
 ):
     if not run_btn.value or not controllers.value:
         results_by_ctrl = None
@@ -270,7 +274,11 @@ def _(
         results_by_ctrl = {}
         _sim = replace(SimParams(), days=int(days.value), seed=int(seed.value),
                        burn_in=int(warmup.value), dt_min=int(time_step.value))
-        with sweep_progress_bar(len(specs), _sim, title="controllers") as _bar:
+        with (
+            usage.run("benchmark", ctrls=list(specs), demand=scale,
+                      days=_sim.days, seed=_sim.seed, interval=ci),
+            sweep_progress_bar(len(specs), _sim, title="controllers") as _bar,
+        ):
             for _name, _spec in specs.items():
                 # Each controller is compared on the same coupled network; no
                 # controller->traveller signal is used. Learn-noise per checkbox.

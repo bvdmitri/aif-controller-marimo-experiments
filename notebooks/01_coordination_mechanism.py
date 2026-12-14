@@ -17,7 +17,10 @@ app = marimo.App(width="medium")
 def _():
     import marimo as mo
 
-    return (mo,)
+    from aif_traffic.usage_log import usage_log
+
+    usage = usage_log("01_coordination_mechanism")
+    return mo, usage
 
 
 @app.cell
@@ -221,6 +224,7 @@ def _(
     stationary,
     time_step,
     traveller_window,
+    usage,
     warmup,
 ):
     if not run_btn.value:
@@ -258,10 +262,13 @@ def _(
         ).with_bypass_capacity_scale(float(bypass_capacity_scale.value))
         # Snapshot every day so the belief-vs-realised charts have the per-agent
         # posterior on the days they overlay.
-        results = run_experiment(
-            params, seeds=[int(seed.value)], progress=mo.status.progress_bar,
-            snapshot_days=range(int(days.value)),
-        )
+        with usage.run("experiment", demand=scale, days=int(days.value),
+                       seed=int(seed.value), interval=int(control_interval.value),
+                       noise=noise_regime.value):
+            results = run_experiment(
+                params, seeds=[int(seed.value)], progress=mo.status.progress_bar,
+                snapshot_days=range(int(days.value)),
+            )
     return params, results
 
 

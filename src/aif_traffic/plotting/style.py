@@ -59,7 +59,12 @@ class StyleContext:
 _MARIMO = StyleContext(
     name="marimo",
     rc={
-        "font.family": "Arial",
+        # A fallback list rather than a bare "Arial": where Arial is missing
+        # (the slim server image) matplotlib then uses the next font quietly
+        # instead of warning on every text draw.
+        "font.family": "sans-serif",
+        "font.sans-serif": ["Arial", "Helvetica", "Liberation Sans",
+                            "DejaVu Sans"],
         "mathtext.fontset": "stix",
         "font.size": 9,
         "axes.titlesize": 9,

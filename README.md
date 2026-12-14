@@ -181,7 +181,7 @@ src/aif_traffic/
   simulator.py      coupled two-layer day loop + run_experiment()
   plotting/         pure Figure-returning helpers
 notebooks/          00_introduction + experiment notebooks
-scripts/            export_paper_figures.py, smoke_notebooks.py
+scripts/            export_paper_figures.py, smoke_notebooks.py, usage_summary.py
 experiments/        multi-seed runner, result summaries, controller-comparison tables and figures
 tests/              pytest contract + behavioural characterization tests
 ```
@@ -195,6 +195,16 @@ style seam, in `plotting/style.py`):
 - **`"paper"`**: publication style (Elsevier `elsarticle` 3p, ~6.72 in text width, vector PDF,
   colourblind- and greyscale-safe palette). The same chart functions render in either style with no
   per-chart edits.
+
+## Serving the notebooks
+
+`docker compose up -d --build` serves every notebook read-only (`marimo run`) on port 2719. The
+served notebooks log anonymous usage: one line when a notebook session opens and one when each run
+starts and finishes, with the time (UTC), the notebook, the run's main settings and its duration. A
+visitor appears only as a random per-session tag, the browser and OS family, and the country code
+if the proxy in front of the server sends one; no IP addresses are recorded. The lines appear in
+`docker compose logs` with the prefix `[usage]` and are appended to `usage-logs/usage-YYYY-MM.jsonl`;
+`python3 scripts/usage_summary.py usage-logs/` prints sessions and runs per day.
 
 ## Tests
 

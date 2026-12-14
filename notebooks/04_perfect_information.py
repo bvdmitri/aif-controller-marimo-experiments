@@ -18,7 +18,10 @@ app = marimo.App(width="medium")
 def _():
     import marimo as mo
 
-    return (mo,)
+    from aif_traffic.usage_log import usage_log
+
+    usage = usage_log("04_perfect_information")
+    return mo, usage
 
 
 @app.cell
@@ -290,7 +293,7 @@ def _(mo):
 
 @app.cell
 def _(aif_spec, base_sim, ci, make_params, pi_level, pi_spec, run_btn,
-      run_experiment, seed, stored_plan, sweep_progress_bar):
+      run_experiment, seed, stored_plan, sweep_progress_bar, usage):
     if not run_btn.value:
         results_pi = None
     else:
@@ -298,7 +301,11 @@ def _(aif_spec, base_sim, ci, make_params, pi_level, pi_spec, run_btn,
         _specs = {"perfect_info": pi_spec(stored_plan(_level), control_interval_min=ci),
                   "aif": aif_spec}
         results_pi = {}
-        with sweep_progress_bar(len(_specs), base_sim, title="PI* and AIF") as _bar:
+        with (
+            usage.run("pi-vs-aif", demand=_level, days=base_sim.days,
+                      seed=int(seed.value)),
+            sweep_progress_bar(len(_specs), base_sim, title="PI* and AIF") as _bar,
+        ):
             for _name, _spec in _specs.items():
                 results_pi[_name] = run_experiment(
                     make_params(_spec, _level), seeds=[int(seed.value)],
@@ -462,13 +469,17 @@ def _(test_demand, transfer_origin, tuning_demand):
 @app.cell
 def _(aif_spec, base_sim, ci, make_params, retuned_plan, sweep_progress_bar,
       test_demand, transfer_btn, transfer_changes, transfer_plan,
-      transfer_run_count, transfer_runs):
+      transfer_run_count, transfer_runs, usage):
     if not transfer_btn.value or transfer_plan is None:
         transfer_results = transfer_change_df = None
     else:
         _test = round(float(test_demand.value), 2)
-        with sweep_progress_bar(transfer_run_count(transfer_plan, retuned_plan),
-                                base_sim, title="transfer") as _bar:
+        with (
+            usage.run("transfer", plan=transfer_plan, test_demand=_test,
+                      retuned=retuned_plan is not None, days=base_sim.days),
+            sweep_progress_bar(transfer_run_count(transfer_plan, retuned_plan),
+                               base_sim, title="transfer") as _bar,
+        ):
             transfer_results = transfer_runs(
                 make_params, transfer_plan, _test, aif_spec=aif_spec,
                 retuned_plan=retuned_plan, control_interval_min=ci,
@@ -523,13 +534,17 @@ def _(AIF_KEY, RETUNED_KEY, TRANSFER_KEY, pi_transfer_table, retuned_plan,
 
 @app.cell
 def _(aif_spec, base_sim, ci, make_params, stored_plans, sweep_btn,
-      sweep_progress_bar, sweep_run_count, transfer_plan, transfer_sweep):
+      sweep_progress_bar, sweep_run_count, transfer_plan, transfer_sweep, usage):
     if not sweep_btn.value or transfer_plan is None:
         sweep_changes = None
     else:
         _levels = stored_plans()
-        with sweep_progress_bar(sweep_run_count(transfer_plan, _levels), base_sim,
-                                title="test demands") as _bar:
+        with (
+            usage.run("transfer-sweep", plan=transfer_plan, demands=list(_levels),
+                      days=base_sim.days),
+            sweep_progress_bar(sweep_run_count(transfer_plan, _levels), base_sim,
+                               title="test demands") as _bar,
+        ):
             sweep_changes = transfer_sweep(
                 make_params, transfer_plan, _levels, aif_spec=aif_spec,
                 control_interval_min=ci, on_step=_bar.update)
@@ -633,7 +648,7 @@ def _(is_deployed, max_search_runs, mo, nc, pi_grid_step, seed, split_grid,
 @app.cell
 def _(base_sim, ci, make_params, max_search_runs, plan_costs, seed,
       split_grid, stored_plan, sweep_progress_bar, time, tune_btn, tune_extra,
-      tune_passes, tune_pi_plan, tune_step, tuning_demand, tuning_seed):
+      tune_passes, tune_pi_plan, tune_step, tuning_demand, tuning_seed, usage):
     if not tune_btn.value:
         live_search = live_stored_cost = live_eval = live_seconds = None
     else:
@@ -642,8 +657,13 @@ def _(base_sim, ci, make_params, max_search_runs, plan_costs, seed,
         _stored = stored_plan(_level)
         _tseed, _eseed = int(tuning_seed.value), int(seed.value)
         _t0 = time.perf_counter()
-        with sweep_progress_bar(max_search_runs(len(_grid), tune_passes) + tune_extra,
-                                base_sim, title="PI plan search") as _bar:
+        with (
+            usage.run("plan-search", demand=_level, grid=len(_grid),
+                      passes=tune_passes, tuning_seed=_tseed, eval_seed=_eseed,
+                      days=base_sim.days),
+            sweep_progress_bar(max_search_runs(len(_grid), tune_passes) + tune_extra,
+                               base_sim, title="PI plan search") as _bar,
+        ):
             def _report(stage, plan, cost, best, best_cost):
                 _bar.update(increment=0, subtitle=(
                     f"{stage}: ({', '.join(f'{v:.2f}' for v in plan)}) "

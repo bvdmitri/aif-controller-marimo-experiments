@@ -15,6 +15,9 @@ app = marimo.App(width="medium")
 def _():
     import marimo as mo
 
+    from aif_traffic.usage_log import usage_log
+
+    _usage = usage_log("00_introduction")
     return (mo,)
 
 

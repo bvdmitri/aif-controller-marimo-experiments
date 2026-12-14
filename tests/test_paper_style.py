@@ -57,7 +57,8 @@ def test_style_switch_does_not_leak():
     assert "sans-serif" in mpl.rcParams["font.family"]
     pl.apply_style("marimo")
     # Back to the marimo look: sans family, marimo colours, marimo width.
-    assert mpl.rcParams["font.family"] == ["Arial"]
+    assert mpl.rcParams["font.family"] == ["sans-serif"]
+    assert mpl.rcParams["font.sans-serif"][0] == "Arial"
     assert style.active_style().text_w == pytest.approx(4.8)
     assert palette.route_colour("alpha") == "tab:blue"  # marimo route colour
     assert palette.controller_colour("aif") == "#009E73"  # shared with the paper

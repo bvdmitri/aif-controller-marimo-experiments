@@ -5,6 +5,13 @@
 #   docker compose up -d           # build + run in the background
 #   docker compose logs -f         # follow the marimo logs
 #   docker compose down            # stop and remove
+#
+# Usage lines (sessions opened, runs started and finished; anonymous, no IP
+# addresses) go to the logs with the prefix "[usage]" and are also appended to
+# ./usage-logs/usage-YYYY-MM.jsonl, which survives rebuilds:
+#
+#   docker compose logs -f | grep usage
+#   python3 scripts/usage_summary.py usage-logs/
 
 services:
   aif-controller:
@@ -15,3 +22,12 @@ services:
     restart: unless-stopped
     ports:
       - "2719:2718"
+    environment:
+      AIF_USAGE_DIR: /app/usage-logs
+    volumes:
+      - ./usage-logs:/app/usage-logs
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

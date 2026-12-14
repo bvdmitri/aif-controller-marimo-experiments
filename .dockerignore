@@ -21,6 +21,7 @@ dist/
 
 # Output / scratch
 outputs/
+usage-logs/
 __marimo__/
 .mypy_cache/
 
