@@ -30,12 +30,14 @@ B  benchmarks: tuned baselines, static comparison at five demand
    the held-out tuning seeds (100-104, also used for kappa) and evaluated on
    the ten evaluation seeds (42-51): the perfect-information baseline PI (the
    best constant split or three-block plan, breakpoints 100/200 min, refined
-   to 0.01; Taale 2008 uses such a benchmark), the RF gain and the real-time
+   to 0.01, with the plans found at the other demand levels as further
+   candidates; Taale 2008 uses such a benchmark), the RF gain and the real-time
    Webster window. The plans still know
    the demand profile exactly, which favours them. Max pressure is the cycle-based
    form of Anderson et al. (2018), real-time Webster the demand-based rule
    of Kouvelas et al. (2011). B1S repeats AC and AIF with the same-day
-   (oracle) forecast.
+   (oracle) forecast. B1N applies the PI plan tuned at nominal demand,
+   unchanged, at the other demand levels.
 
 Adding a controller: implement its spec + class in
 ``src/aif_traffic/control`` and register it in ``build_controller``; map its
@@ -373,8 +375,8 @@ def tune_baselines(S, workers: int) -> tuple[dict, dict]:
 
     # PI: coarse coordinate descent on one tuning seed from two starts (the
     # constant FT*, a hand-picked plan), the better end plan on all tuning
-    # seeds, then a 0.01 refinement on all tuning seeds. (The round-2 plan is
-    # not used as a start: it was tuned on an evaluation seed.)
+    # seeds, then a 0.01 refinement on all tuning seeds. (An earlier plan tuned
+    # on an evaluation seed is not used as a start.)
     def coarse_c(it, v):
         if it == 0:
             return list(grid)
@@ -408,6 +410,24 @@ def tune_baselines(S, workers: int) -> tuple[dict, dict]:
 
     sft, sft_cost = coord_descent(S, sft0, fine_c, seeds, workers, "SFT fine",
                                   1 if S.quick else 4)
+    # Coordinate descent changes one period at a time, so it can stop short of
+    # a plan that differs in all three periods. The plans found at the other
+    # demand levels are therefore also candidates at each level; where one is
+    # cheaper on the tuning seeds, it is refined again and replaces the plan.
+    key = lambda q: tuple(round(float(x), 2) for x in q)
+    cross = {dm: sorted({key(sft[d2]) for d2 in dms} - {key(sft[dm])}) for dm in dms}
+    cc = _evaluate(S, {dm: [{"type": "tod", "phi2": list(q)} for q in cross[dm]]
+                       for dm in dms if cross[dm]}, seeds, workers, "PI cross-demand")
+    log["PI_cross"] = {f"{dm:g}": [[list(q), float(x)] for q, x in zip(cross[dm], cc.get(dm, []))]
+                       for dm in dms}
+    better = {dm: list(cross[dm][int(np.argmin(cc[dm]))]) for dm in cc
+              if min(cc[dm]) < sft_cost[dm] - 1e-9}
+    if better:
+        ref, ref_cost = coord_descent(S, better, fine_c, seeds, workers, "PI cross refine",
+                                      1 if S.quick else 4)
+        for dm in better:
+            if ref_cost[dm] < sft_cost[dm] - 1e-9:
+                sft[dm], sft_cost[dm] = ref[dm], ref_cost[dm]
     log["SFT"] = {f"{dm:g}": {"plan": sft[dm], "cost": sft_cost[dm]} for dm in dms}
 
     # RF gain and real-time Webster window on all seeds.
@@ -429,12 +449,13 @@ def tune_baselines(S, workers: int) -> tuple[dict, dict]:
 
 def roster(t: dict) -> dict:
     """All controllers, with the hindsight-tuned settings ``t`` of one demand.
-    FT-paper and FT-0.28 are the constant plans FT1 and FT2. PI is the
+    FT-paper, FT-0.28 and FT-0.65 are the constant plans FT1, FT2 and FT3. PI is the
     perfect-information baseline: the best constant or three-block plan, tuned
     with knowledge of the demand (it replaces the tuned constant plan FT3)."""
     r = {
         "FT-paper": {"type": "ft", "phi2": 0.45},
         f"FT-{FT_AIF_MEAN:.2f}": {"type": "ft", "phi2": FT_AIF_MEAN},
+        "FT-0.65": {"type": "ft", "phi2": 0.65},
         "PI": {"type": "tod", "phi2": list(t["SFT"])},
         "RF-paper": {"type": "rf", "k_L": 1e-3},
         "RF-tuned": {"type": "rf", "k_L": t["RF"]},
@@ -490,6 +511,12 @@ def b_entries(S, tuned: dict) -> list[dict]:
             for sd in S.s10:
                 out.append(E("B1", f"{name}|x{dm:g}", S.cfg(controller=ctrl, demand_scale=dm,
                                                             seed=sd), ctrl=name, demand=dm))
+    # B1N: PI tuned at nominal demand, applied unchanged at the other levels.
+    pi_nom = {"type": "tod", "phi2": list(tuned[1.0]["SFT"])}
+    for dm in [d for d in S.demands if d != 1.0]:
+        for sd in S.s10:
+            out.append(E("B1N", f"PI-nominal|x{dm:g}", S.cfg(controller=pi_nom, demand_scale=dm,
+                                                              seed=sd), ctrl="PI-nominal", demand=dm))
     # B1S: AC and AIF with the same-day (oracle) forecast, for the appendix.
     for dm in S.demands:
         for name in ("AC", "AIF"):
@@ -583,15 +610,17 @@ def main() -> None:
     if "S" in only:
         entries += s_entries(S)
     if "B" in only:
-        # Version 2: the PI search includes the constant plans (see tune_baselines).
-        if chosen.get("tuned_version") != 2:
+        # Version 2: the PI search includes the constant plans; version 3 also the
+        # plans found at the other demand levels (see tune_baselines).
+        if chosen.get("tuned_version") != 3:
             if "tuned" in chosen:  # keep the earlier tuning on record
-                key = "tuned_v1" if "SFT" in next(iter(chosen["tuned"].values())) else "tuned_previous"
+                key = (f"tuned_v{chosen.get('tuned_version', 1)}"
+                       if "SFT" in next(iter(chosen["tuned"].values())) else "tuned_previous")
                 chosen[key] = chosen.pop("tuned")
                 if "tuning_log" in chosen:
                     chosen[key + "_log"] = chosen.pop("tuning_log")
             tuned, log = tune_baselines(S, a.workers)
-            chosen["tuned_version"] = 2
+            chosen["tuned_version"] = 3
             chosen["tuned"] = {f"{k:g}": v for k, v in tuned.items()}
             chosen["tuning_log"] = log
             chosen_path.write_text(json.dumps(chosen, indent=1))

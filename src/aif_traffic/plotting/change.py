@@ -55,6 +55,20 @@ def stream_daily_metrics(step: pd.DataFrame) -> pd.DataFrame:
     })
 
 
+
+# Two-sided 95% quantiles of Student's t for 1-30 degrees of freedom.
+_T975 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228,
+         2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086,
+         2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042)
+
+
+def _t975(df: int) -> float:
+    """97.5% quantile of Student's t with ``df`` degrees of freedom."""
+    if df <= len(_T975):
+        return _T975[df - 1]
+    z = 1.959964
+    return z + (z ** 3 + z) / (4 * df)
+
 def paired_change(values: pd.DataFrame, reference: str, *, group_col: str = "group",
                   pair_col: str = "pair",
                   quantities: Sequence[str] = QUANTITIES) -> pd.DataFrame:
@@ -75,7 +89,7 @@ def paired_change(values: pd.DataFrame, reference: str, *, group_col: str = "gro
             rel = rel.to_numpy(float)
             n = len(rel)
             m = float(rel.mean()) if n else np.nan
-            h = 1.96 * float(rel.std(ddof=1)) / np.sqrt(n) if n > 1 else 0.0
+            h = _t975(n - 1) * float(rel.std(ddof=1)) / np.sqrt(n) if n > 1 else 0.0
             rows.append({"group": grp, "quantity": q, "mean": m, "lo": m - h,
                          "hi": m + h, "n": n})
     return pd.DataFrame(rows)

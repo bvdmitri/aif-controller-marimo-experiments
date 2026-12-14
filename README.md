@@ -81,6 +81,9 @@ This ordering is for these four controllers only. The paper also reports a perfe
 baseline: the best constant or three-period fixed-time plan, tuned with knowledge of the demand. It
 is 1 to 9% cheaper than the Active Inference controller (7% at nominal demand), because it can hold
 the corner solution of sending the A–B traffic over the bypass, which never congests in this network.
+That advantage depends on re-tuning the plan for each demand level: the plan tuned at nominal demand,
+applied unchanged, is 17% and 45% costlier than the Active Inference controller at 1.2 and 1.4 times
+the nominal demand.
 Among the adaptive controllers the Active Inference controller is the cheapest at every demand level.
 The baseline, max pressure and real-time Webster are compared over ten seeds in `experiments/` (see
 [Reproducing the paper](#reproducing-the-paper)).

@@ -266,12 +266,14 @@ def i4_table() -> pd.DataFrame:
 
 # ================================================================= Phase S
 def stability_stats() -> pd.DataFrame:
-    """All stationary 90-day runs with the AIF controller under the round-2
-    defaults: drift of the daily cost over the last 30 days (% of the mean per
+    """All stationary 90-day runs with the AIF controller (previous-day and
+    same-day forecast): drift of the daily cost over the last 30 days (% of the mean per
     30 days), its significance (OLS slope t-test), and the day-to-day CV."""
     s = summary()
-    m = (s.exp.isin(["I1", "S3"]) | ((s.exp == "B1") & (s.ctrl == "AIF"))
-         | ((s.exp == "P2") & (s.variant == "AIF") & (s.cond != "incident")))
+    m = (s.exp.isin(["I1", "S3"]) | (s.exp.isin(["B1", "B1S"]) & (s.ctrl == "AIF"))
+         | ((s.exp == "I6") & (s.setting != "AC"))
+         | ((s.exp == "P2") & (s.variant == "AIF") & (s.cond != "incident")
+            & (s.kappa == 1.0)))
     df = s[m & s.SC_trend30.notna()].drop_duplicates("key").copy()
     df["cv"] = df.SC_sd / df.SC
     df["dayvar"] = df.label.astype(str).str.contains("dayvar")
@@ -344,12 +346,14 @@ def long_table() -> pd.DataFrame:
 
 # ================================================================= Phase B
 CTRL_NAME = {"FT-paper": "FT1 (paper, φ₂ = 0.45)", "FT-0.28": "FT2 (φ₂ = 0.28, AIF mean)",
+             "FT-0.65": "FT3 (φ₂ = 0.65)",
              "PI": "Perfect information baseline (PI*)",
+             "PI-nominal": "PI* tuned at nominal demand",
              "RF-paper": "RF (paper gain)", "RF-tuned": "RF (tuned gain*)",
              "MP": "Cycle-based max pressure", "RW-tuned": "Real-time Webster (tuned*)",
              "AC": "AC", "AIF": "AIF"}
 # Order of the benchmark rows in every table.
-CTRL_ORDER = ["FT-paper", "FT-0.28", "PI", "RF-paper", "RF-tuned", "MP",
+CTRL_ORDER = ["FT-paper", "FT-0.28", "FT-0.65", "PI", "RF-paper", "RF-tuned", "MP",
               "RW-tuned", "AC", "AIF"]
 
 

@@ -45,6 +45,7 @@ def labels(dm: float = 1.0) -> dict[str, str]:
     return {
         "FT-paper": r"Fixed-time, $\bar\phi_2=0.45$ (FT1)",
         "FT-0.28": r"Fixed-time, $\bar\phi_2=0.28$ (FT2)",
+        "FT-0.65": r"Fixed-time, $\bar\phi_2=0.65$ (FT3)",
         "PI": r"Perfect information baseline (PI)$^{*}$",
         "RF-paper": r"Reactive feedback, $k_L=10^{-3}$ (RF)",
         "RF-tuned": r"Reactive feedback, tuned $k_L$ (RF)$^{*}$",
@@ -55,14 +56,15 @@ def labels(dm: float = 1.0) -> dict[str, str]:
     }
 
 
-SHORT = {"FT-paper": "FT1", "FT-0.28": "FT2",
+SHORT = {"FT-paper": "FT1", "FT-0.28": "FT2", "FT-0.65": "FT3",
          "PI": "PI$^{*}$", "RF-paper": "RF", "RF-tuned": "RF$^{*}$", "MP": "MP",
          "RW-tuned": "RW$^{*}$", "AC": "AC", "AIF": "AIF"}
 
 
-def _rel_sd(ctrl: str, dm: float, exp: str = "B1", col: str = "SC") -> tuple[float, float, int]:
+def _rel_sd(ctrl: str, dm: float, exp: str = "B1", col: str = "SC",
+            ref_exp: str | None = None) -> tuple[float, float, int]:
     cur = A.sel(exp, ctrl=ctrl, demand=dm)[["seed", col]]
-    ref = A.sel(exp, ctrl="AIF", demand=dm)[["seed", col]]
+    ref = A.sel(ref_exp or exp, ctrl="AIF", demand=dm)[["seed", col]]
     m = cur.merge(ref, on="seed", suffixes=("", "_ref"))
     rel = (m[col] / m[f"{col}_ref"] - 1.0).to_numpy(float)
     return float(rel.mean()), float(rel.std(ddof=1)), int((rel > 0).sum())
@@ -127,13 +129,22 @@ def tab_demand() -> str:
             rel, sd, _ = _rel_sd(c, d)
             cells.append(f"{_pct(rel)}\\,\\% $\\pm$ {100 * sd:.1f}\\,\\%")
         rows.append(f"{SHORT[c]} & " + " & ".join(cells) + r" \\")
+        if c == "PI" and len(A.sel("B1N")):
+            # The plan tuned at nominal demand, applied unchanged at every level.
+            cells = []
+            for d in dms:
+                rel, sd, _ = (_rel_sd("PI", d) if d == 1.0
+                              else _rel_sd("PI-nominal", d, exp="B1N", ref_exp="B1"))
+                cells.append(f"{_pct(rel)}\\,\\% $\\pm$ {100 * sd:.1f}\\,\\%")
+            rows.append(r"PI tuned at $1.0\times$ & " + " & ".join(cells) + r" \\")
     body = "\n".join(rows)
     return rf"""\begin{{table}}[ht!]
 \centering
 \caption{{System cost of each benchmark relative to AIF at four demand levels (\%, mean
 $\pm$ standard deviation of the paired difference over {n} seeds; positive: AIF is
 cheaper). The first row gives the cost of AIF. $^{{*}}$Re-tuned at
-every demand level on five separate seeds (\ref{{appendix:benchmark_params}}). Abbreviations as in
+every demand level on five separate seeds (\ref{{appendix:benchmark_params}}); ``PI tuned at
+$1.0\times$'' applies the plan tuned at nominal demand unchanged at every level. Abbreviations as in
 Table~\ref{{tab:controller_metrics}}.}}
 \label{{tab:controller_demand}}
 \small
@@ -166,9 +177,9 @@ def tab_tuned() -> str:
 \caption{{Benchmark settings tuned at each demand level by minimising the mean steady-state
 cost over five tuning seeds, separate from the ten seeds on which the comparison is
 reported: the three splits of the perfect information baseline PI (minutes $0$--$100$,
-$100$--$200$, $200$--$300$; splits from $0.10$ to $0.75$, the best constant split and
-coordinate descent from two starting plans as candidates, refined to $0.01$; equal
-splits mean that a constant plan was best), the gain of RF (grid $2.5\times10^{{-4}}$--$8\times10^{{-3}}$, doubling) and the arrival
+$100$--$200$, $200$--$300$; splits from $0.10$ to $0.75$, coordinate descent from two
+starting plans, refined to $0.01$, with the best constant split and the plans found at the
+other demand levels as further candidates; equal splits mean that a constant plan was best), the gain of RF (grid $2.5\times10^{{-4}}$--$8\times10^{{-3}}$, doubling) and the arrival
 window of RW (grid $5$--$30$\,min; $5$\,min is one simulation step, the shortest possible
 window).}}
 \label{{tab:tuned_params}}
