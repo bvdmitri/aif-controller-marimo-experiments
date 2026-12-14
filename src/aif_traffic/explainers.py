@@ -28,6 +28,7 @@ NOTEBOOK_IDS: tuple[str, ...] = (
     "coordination_mechanism",
     "controller_benchmark",
     "information_communication",
+    "perfect_information",
     "robustness",
 )
 
@@ -321,10 +322,50 @@ range of demand (up to 1.6x) and reports the residual drift of the daily cost.
 A per-chart "how to read" guide is appended automatically below.
 """
 
+_PERFECT_INFO = r"""
+### The perfect information plans
+
+The perfect information baseline **PI\*** is a fixed-time plan with three
+blocks: one A--B green split $\phi_2$ for minutes 0--100, one for 100--200 and
+one for 200--300 (`aif_traffic.pi_tuning.pi_spec`). At each demand level from
+0.8x to 1.6x the paper searched for the plan with the lowest steady-state system
+cost (mean daily cost over the last 30 of 90 days). Each candidate plan was
+scored by simulating the same days with that plan, with the true demand and the
+travellers' responses to the plan. A deployed controller has neither in advance,
+so PI\* is a reference for the lowest cost a fixed plan reaches at a known
+demand level, not a controller to deploy. The stored plans are read from
+`experiments/results/chosen.json` (`aif_traffic.benchmark.tuned_table`).
+
+**Plan search in the paper.** Coordinate descent over the three splits: the
+best constant split first, then one period at a time on a grid from 0.10 to 0.75
+in steps of 0.05, from two starting plans, followed by a refinement in steps of
+0.01. The plans found at the other demand levels are also tried at each level.
+Candidates are scored on five tuning seeds (100 to 104) of 90 days with 2000
+travellers; the benchmark then compares the tuned plans on ten other seeds.
+
+**Tune now.** The live search keeps the coarse stage from one start: every
+constant split on the grid, then passes over the three periods (the full grid
+in the first pass, the two grid values on each side of the current split after
+that) until a pass changes nothing, at most three passes. It scores each plan on
+the notebook's seed, days and travellers, and the comparison runs on the same
+seed, so the plan it returns is fitted to that seed's days. On the public server
+the grid step is 0.10 and the search stops after two passes.
+
+**Plan transfer (exploratory, not part of the paper).** A plan tuned at one
+demand level is run at another (the test demand), next to the plan tuned at the
+test demand and the AIF controller, all on the same seed. The change in
+steady-state cost is day-paired over the last 30 days, so its confidence
+interval reflects day-to-day variation within one run, not variation across
+seeds.
+
+A per-chart "how to read" guide is appended automatically below.
+"""
+
 _ADDENDA: dict[str, str] = {
     "coordination_mechanism": _CONTROLLER + "\n" + _COORDINATION,
     "controller_benchmark": _COMPARISON,
     "information_communication": _CONTROLLER + "\n" + _COMMUNICATION,
+    "perfect_information": _PERFECT_INFO,
     "robustness": _CONTROLLER + "\n" + _ROBUSTNESS,
 }
 
@@ -527,8 +568,8 @@ CHART_GUIDE: dict[str, dict] = {
         "title": "Change against the reference: who pays",
         "slider": None,
         "what": "Grouped bars, one cluster per setting (information notebook, "
-        "reference BL) or per controller (benchmark notebook, reference AIF, "
-        "without the constant fixed-time plans). "
+        "reference BL) or per controller (benchmark and perfect information "
+        "notebooks, reference AIF, without the constant fixed-time plans). "
         "Within a cluster: the change in daily system cost (dark grey) and in the "
         "mean travel time of the A-B travellers (blue) and of the C-D stream "
         "(orange), in percent of the reference, averaged over the steady-state "
@@ -582,6 +623,52 @@ CHART_GUIDE: dict[str, dict] = {
         "L_6 both stay low through the demand peak serves the two competing "
         "movements; a line that keeps rising on one panel is a movement that is "
         "starved of green.",
+    },
+    "plot_pi_plans": {
+        "title": "Three-block plans over the time of day",
+        "slider": None,
+        "what": "The A--B green split phi_2 of each three-block fixed-time plan "
+        "as a step line over minutes 0 to 300, changing at minutes 100 and 200. "
+        "One line per plan (one per demand level for the stored plans), coloured "
+        "from dark (lowest demand) to light. Earlier lines are drawn wider, so "
+        "plans that coincide remain visible as a wide line with a narrow one on "
+        "top. Dotted horizontal lines mark the bounds of the searched grid, 0.10 "
+        "and 0.75.",
+        "read": "A higher line gives more green to the A--B movement and less to "
+        "C--D in that block. A line on a dotted bound is a split the search could "
+        "not move further. The table below the chart lists the values.",
+    },
+    "plot_pi_transfer_sweep": {
+        "title": "Plan transfer across test demands",
+        "slider": None,
+        "what": "The change in steady-state system cost against test demand for "
+        "the plan tuned at the tuning demand (TP). Panel (a) is relative to AIF "
+        "and also shows the plan tuned at each test demand (PI*); panel (b) is TP "
+        "relative to PI*. Markers are means of the day-paired relative "
+        "differences over the last 30 days, whiskers their 95% confidence "
+        "intervals; the dotted vertical line is the tuning demand. Exploratory, "
+        "not part of the paper.",
+        "read": "Above 0 is more expensive than the reference. In (b), TP is 0 at "
+        "the tuning demand when it is the stored plan, and the distance from 0 at "
+        "the other levels is the extra cost of keeping that plan instead of "
+        "re-tuning. One seed: the intervals show day-to-day variation, not "
+        "seed-to-seed variation.",
+    },
+    "plot_pi_search_trace": {
+        "title": "Live plan search",
+        "slider": None,
+        "what": "The steady-state cost of every plan the live search simulated, "
+        "in the order it ran them: grey points are the constant splits, coloured "
+        "points the passes over the three periods, and the black step line the "
+        "cheapest plan found so far. The dashed line is the stored plan for the "
+        "tuning demand on the same run, when one is stored. Panel (a) shows every "
+        "plan, on a logarithmic axis when the costs span more than a factor of "
+        "five; panel (b) repeats the plans within 5% of the cheapest on a linear "
+        "axis.",
+        "read": "The black line drops each time the search finds a cheaper plan "
+        "and is flat at the end, when a pass changes nothing. A black line below "
+        "the dashed one is a plan that is cheaper than the stored plan on this "
+        "seed; the search and the comparison use the same seed.",
     },
     "plot_route_choice_heatmaps": {
         "title": "Route-choice heatmaps",
@@ -799,6 +886,15 @@ NOTEBOOK_CHARTS: dict[str, tuple[str, ...]] = {
         "plot_queue_belief_day",
         "plot_route_choice_heatmaps",
     ),
+    "perfect_information": (
+        "plot_pi_plans",
+        "plot_controller_queue_comparison",
+        "plot_change_vs_reference",
+        "plot_green_split_heatmaps_by_controller",
+        "plot_within_day_queue_by_controller",
+        "plot_pi_transfer_sweep",
+        "plot_pi_search_trace",
+    ),
     "robustness": (
         "plot_within_day_by_demand",
         "plot_across_day_by_demand",
@@ -853,6 +949,46 @@ TABLE_GUIDE: dict[str, dict] = {
         "from the reference changes with the load; compare rows within a column "
         "to rank the controllers at that demand.",
     },
+    "pi_plans": {
+        "title": "Stored three-block plans",
+        "what": "One row per demand level: the A--B green split of the stored PI* "
+        "plan for minutes 0--100, 100--200 and 200--300, as tuned by the paper's "
+        "search on five tuning seeds.",
+        "read": "Read a column down to see how a block's split changes with "
+        "demand; 0.10 is the lower bound of the searched grid.",
+    },
+    "pi_transfer_summary": {
+        "title": "Plan transfer at the test demand",
+        "what": "One row per run at the test demand: the plan tuned at the "
+        "tuning demand (TP), the plan tuned at the test demand (PI*, when one is "
+        "stored) and AIF, with each plan's splits, its steady-state cost (mean "
+        "over the last 30 days) and the day-paired change in that cost against "
+        "AIF and against PI*, mean and 95% confidence interval in percent. "
+        "Exploratory, not part of the paper.",
+        "read": "A positive change is a higher cost than the reference. The "
+        "difference between the TP and PI* rows is what is lost by keeping a plan "
+        "tuned for another demand.",
+    },
+    "pi_transfer_sweep": {
+        "title": "Plan transfer across test demands",
+        "what": "One row per test demand: the day-paired change in steady-state "
+        "cost of TP against AIF, of PI* against AIF, and of TP against PI*, mean "
+        "and 95% confidence interval in percent. Exploratory, not part of the "
+        "paper.",
+        "read": "The numbers behind the transfer chart; the last column is 0 at "
+        "the tuning demand when TP is the stored plan.",
+    },
+    "pi_search_result": {
+        "title": "Live plan search result",
+        "what": "The best constant split, the plan the live search found and the "
+        "stored plan for the tuning demand (when one is stored), each with its "
+        "three splits, its steady-state cost on the search run and the change "
+        "against the best constant split in percent.",
+        "read": "The live plan is never more expensive than the best constant "
+        "split, because the search starts from it. The search and this table use "
+        "one seed, so a live plan cheaper than the stored plan is cheaper on this "
+        "seed's days, not on average.",
+    },
     "communication_summary_table": {
         "title": "Communication summary",
         "what": "One row per information setting (BL/CG/SN/CG+SN/LC/LC+SN): mean system "
@@ -881,6 +1017,8 @@ NOTEBOOK_TABLES: dict[str, tuple[str, ...]] = {
                              "paper_benchmark_by_demand"),
     "information_communication": ("communication_cost_table",
                                   "communication_summary_table"),
+    "perfect_information": ("pi_plans", "controller_summary", "pi_transfer_summary",
+                            "pi_transfer_sweep", "pi_search_result"),
     "robustness": (),
 }
 

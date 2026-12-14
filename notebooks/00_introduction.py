@@ -2,7 +2,7 @@
 
 A markdown-only marimo notebook: no simulation, no parameters, no Run button.
 It explains what this repository is, the two-layer model, the pluggable
-controller, the controller-to-traveller communication channels, and how the four experiment
+controller, the controller-to-traveller communication channels, and how the five experiment
 notebooks are organised.
 """
 
@@ -118,7 +118,7 @@ def _(mo):
 def _(mo):
     mo.md(
         r"""
-        ## The four experiments
+        ## The five experiments
 
         Each notebook isolates one mechanism, and the storyline builds on the
         previous one:
@@ -140,7 +140,13 @@ def _(mo):
            (BL / CG / SN / CG+SN / LC / LC+SN); optionally instead share the AIF
            controller's own forecast belief (BL / QB / SP / QB+SP, fused at
            decision time). Measure the value of information.
-        4. **`05_robustness`**: fix the AIF controller and re-run the coupled
+        4. **`04_perfect_information`**: the perfect information plans PI\* on
+           their own. Shows the three-block plans the paper tuned at each demand
+           level, runs PI\* against AIF at one level, and repeats a reduced
+           version of the plan search live. It also runs a plan tuned at one
+           demand level at another; that part is exploratory and not in the
+           paper.
+        5. **`05_robustness`**: fix the AIF controller and re-run the coupled
            system across **traffic-demand scales**, checking that the two layers
            keep coordinating rather than relying on a single fixed operating
            point as the network fills up.

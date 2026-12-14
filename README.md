@@ -144,6 +144,7 @@ This writes vector PDFs and an `INDEX.md` into `paper_figures/`; the PDFs drop s
 | Table 6 cost relative to the perfect information baseline by demand level | `experiments/paper_tables.py` |
 | Tables B.2–B.3 tuned benchmark settings, same-day forecast | `experiments/paper_tables.py` |
 | Table A.1 hyperparameters | `src/aif_traffic/parameters.py` (the single source of truth) |
+| Not in the paper: tuned PI plans in isolation, plan transfer across demand levels, live plan search | `notebooks/04_perfect_information.py` (exploratory) |
 
 The controller comparison (Figs. 10–12, Tables 5, 6, B.2 and B.3) is computed by the cached
 multi-seed runner in `experiments/`: ten evaluation seeds (42–51), every free benchmark parameter tuned
@@ -158,8 +159,13 @@ uv run python experiments/paper_figures.py                # Figs. 7, 10-12 -> ex
 ```
 
 Notebooks are `00_introduction`, `01_coordination_mechanism`, `02_controller_benchmark`,
-`03_information_communication`, and `05_robustness`. There is deliberately no `04`; that notebook
-covered the advisory channel that was cut from the paper.
+`03_information_communication`, `04_perfect_information`, and `05_robustness`.
+`04_perfect_information` goes beyond the paper. It shows the stored PI plans
+(`experiments/results/chosen.json`) and runs PI against AIF at one demand level. It also runs a plan
+tuned at one demand level at another, and repeats a reduced version of the plan search live
+(`src/aif_traffic/pi_tuning.py`: one seed, one start, a 0.05 or 0.10 grid, no 0.01 refinement and no
+cross-demand candidates). The plan transfer and the live search are exploratory; the paper reports
+neither.
 
 ## Layout
 

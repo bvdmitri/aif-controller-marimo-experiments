@@ -58,13 +58,17 @@ def _maybe_log(ax, series, *, floor: float = 1.0) -> bool:
     return True
 
 
-def _controller_legend(fig, keys, *, lw: float, y: float) -> None:
+def _controller_legend(fig, keys, *, lw: float, y: float,
+                       labels: Mapping[str, str] | None = None) -> None:
     """One legend above the panels: full names for up to four controllers,
-    abbreviations (as in the paper's figures) for more."""
+    abbreviations (as in the paper's figures) for more. ``labels`` overrides
+    the name of individual keys."""
     abbr = len(keys) > 4
+    labels = dict(labels or {})
     handles = [
         Line2D([0], [0], color=controller_colour(k), linewidth=lw,
-               linestyle=controller_linestyle(k), label=controller_label(k, abbr=abbr))
+               linestyle=controller_linestyle(k),
+               label=labels.get(k, controller_label(k, abbr=abbr)))
         for k in keys
     ]
     fig.legend(handles=handles, loc="upper center",
@@ -152,7 +156,8 @@ def plot_controller_metrics(results_by_ctrl: Mapping[str, object]):
     return fig
 
 
-def plot_controller_queue_comparison(results_by_ctrl: Mapping[str, object]):
+def plot_controller_queue_comparison(results_by_ctrl: Mapping[str, object], *,
+                                     labels: Mapping[str, str] | None = None):
     """Two day-series panels, one coloured line per controller: (a) daily system
     cost and (b) the daily **total** network queue ``L_2+L_5+L_6``. The queue
     panel draws the within-day **mean** total queue as a solid line with the
@@ -160,7 +165,7 @@ def plot_controller_queue_comparison(results_by_ctrl: Mapping[str, object]):
     excursion of the total queue can be compared per controller. The bands are
     drawn only on a linear axis with at most four controllers; on a log axis or
     with more lines they cover each other and the zero floor, so only the mean is
-    shown.
+    shown. ``labels`` overrides the legend name of individual keys.
     """
     items = _ordered(results_by_ctrl)
     st = active_style()
@@ -198,7 +203,7 @@ def plot_controller_queue_comparison(results_by_ctrl: Mapping[str, object]):
         ax.grid(alpha=0.25, which="both" if ax.get_yscale() == "log" else "major")
     light_borders(axes)
 
-    _controller_legend(fig, [k for k, _ in items], lw=lw, y=1.04)
+    _controller_legend(fig, [k for k, _ in items], lw=lw, y=1.04, labels=labels)
     fig.tight_layout(rect=(0, 0, 1, 0.90))
     return fig
 
@@ -285,7 +290,7 @@ def plot_green_split_heatmaps_by_controller(
     w = max(text_w(), float(getattr(active_style(), "fig_display_w", 0) or 0))
     fig, axes = plt.subplots(nr, nc, figsize=(w, (0.30 * nr + 0.04) * w),
                              sharex=True, sharey=True, squeeze=False,
-                             layout="constrained")
+                             layout="compressed")
     im = None
     for ax, (name, hm) in zip(axes.flat, pivots):
         taus = hm.index.to_numpy(dtype=float)

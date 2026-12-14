@@ -16,10 +16,14 @@ FROM python:3.11-slim
 # uv from the official astral-sh image, no extra apt deps needed.
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
+# MARIMO_DEPLOY marks the served notebooks as deployed
+# (aif_traffic.notebook_io.is_deployed): the gif renders are hidden and the
+# live PI plan search runs on a capped grid.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_LINK_MODE=copy \
-    UV_COMPILE_BYTECODE=1
+    UV_COMPILE_BYTECODE=1 \
+    MARIMO_DEPLOY=1
 
 WORKDIR /app
 
@@ -32,8 +36,9 @@ RUN uv sync --frozen --no-dev
 
 COPY notebooks/ ./notebooks/
 
-# The benchmark notebook reads the settings tuned per demand level and rebuilds
-# the paper's ten-seed tables from the committed run summaries.
+# The benchmark and perfect information notebooks read the settings tuned per
+# demand level; the benchmark notebook also rebuilds the paper's ten-seed tables
+# from the committed run summaries.
 COPY experiments/analysis.py experiments/lib.py experiments/paper_tables.py ./experiments/
 COPY experiments/results/chosen.json experiments/results/summary.csv ./experiments/results/
 

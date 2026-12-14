@@ -46,6 +46,11 @@ DESCRIPTIONS: dict[str, str] = {
         "recorded)."
     ),
     "seed": "Master seed; redraws all stochastic elements.",
+    "n_agents": (
+        "Simulated travellers in the A--B population. The demand profile does not "
+        "change; fewer travellers make the route shares coarser and the runs "
+        "faster. The paper uses 2000."
+    ),
     "time_step": (
         r"Within-day discretisation interval $\Delta t$ (minutes): the simulation "
         r"time step. Default $5$ min; $1$ min is the finest but busier, larger "
@@ -141,6 +146,27 @@ DESCRIPTIONS: dict[str, str] = {
         "day's** planned inflows are the setting of its appendix comparison and "
         "of the other experiments. The other controllers do not forecast."
     ),
+    "pi_level": (
+        r"Demand level of the PI\* run: the stored plan tuned at this level runs "
+        "against AIF at the same demand. The levels are those at which the paper "
+        "tuned a plan."
+    ),
+    "tuning_demand": (
+        "Demand level whose plan is transferred to the test demand; **Tune now** "
+        "also searches at this level."
+    ),
+    "test_demand": (
+        r"Demand at which the transferred plan, the plan tuned there (PI\*, when "
+        "one is stored for this level) and AIF run."
+    ),
+    "pi_plan_source": (
+        "Which plan for the tuning demand is transferred: the stored plan from the "
+        "paper's search, or the plan from the last **Tune now** run."
+    ),
+    "pi_grid_step": (
+        "Step of the split grid from 0.10 to 0.75 that **Tune now** searches. "
+        "0.05 is the paper's coarse grid; 0.10 needs about half the runs."
+    ),
 }
 
 
@@ -158,6 +184,10 @@ def warmup():
 
 def seed():
     return mo.ui.slider(0, 100, value=42, label="seed")
+
+
+def n_agents():
+    return mo.ui.slider(200, 2000, step=100, value=2000, label="travellers")
 
 
 def time_step():
@@ -258,6 +288,42 @@ def forecast():
     )
 
 
+def _tuned_levels() -> dict[str, float]:
+    from .pi_tuning import stored_plans
+
+    return {f"{lvl:.1f}×": lvl for lvl in stored_plans()}
+
+
+def pi_level():
+    levels = _tuned_levels()
+    return mo.ui.dropdown(options=levels, value="1.0×" if "1.0×" in levels else next(iter(levels)),
+                          label=r"PI\* demand level")
+
+
+def tuning_demand():
+    levels = _tuned_levels()
+    return mo.ui.dropdown(options=levels, value="1.0×" if "1.0×" in levels else next(iter(levels)),
+                          label="tuning demand")
+
+
+def test_demand():
+    return mo.ui.slider(0.5, 2.5, step=0.1, value=1.4, label="test demand")
+
+
+def pi_plan_source():
+    return mo.ui.dropdown(
+        options={"stored plan (paper search)": "stored",
+                 "plan from Tune now": "live"},
+        value="stored plan (paper search)",
+        label="transferred plan",
+    )
+
+
+def pi_grid_step():
+    return mo.ui.dropdown(options={"0.05": 0.05, "0.10": 0.10}, value="0.05",
+                          label="search grid step")
+
+
 # ---------------------------------------------------------------------------
 # Canonical layout: fixed order + grouping. ``standard_panel`` renders only the
 # controls that were passed, so notebooks select a subset but the structure,
@@ -265,7 +331,8 @@ def forecast():
 # ---------------------------------------------------------------------------
 _GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Simulation", (
-        "days", "warmup", "seed", "time_step", "control_interval", "demand_scale",
+        "days", "warmup", "seed", "n_agents", "time_step", "control_interval",
+        "demand_scale",
         "bypass_capacity_scale",
         "learn_noise", "noise_regime",
         # The window sliders sit under (and are disabled by) the stationary
@@ -274,6 +341,8 @@ _GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     )),
     ("Communication", ("comm_mechanism", "compliance")),
     ("Benchmark", ("controllers", "forecast")),
+    ("Perfect information", ("pi_level", "tuning_demand", "test_demand",
+                             "pi_plan_source", "pi_grid_step")),
     ("AIF controller", ("gamma", "omega", "sigma_pref", "phi_grid", "k_L")),
 )
 

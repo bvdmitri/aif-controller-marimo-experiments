@@ -35,6 +35,9 @@ CTRL_LABELS: dict[str, str] = {
     "webster": "Real-time Webster (RW*)",
     "anticipatory": "Anticipatory control (AC)",
     "aif": "Active Inference (AIF)",
+    # Outside the roster: a three-block PI plan run at a demand level other
+    # than the one it was tuned for (perfect information notebook).
+    "transferred_plan": "Three-block plan tuned at another demand (TP)",
 }
 # Short abbreviations for heatmap titles / compact legends (as in the paper;
 # a star marks a setting tuned per demand level).
@@ -49,6 +52,7 @@ CTRL_ABBR: dict[str, str] = {
     "webster": "RW*",
     "anticipatory": "AC",
     "aif": "AIF",
+    "transferred_plan": "TP",
 }
 # Okabe-Ito hues as in the paper's benchmark figures (FT1 black, PI vermillion,
 # RF* blue, MP sky blue, RW* reddish purple, AC orange, AIF bluish green); the
@@ -65,6 +69,7 @@ _CTRL_COLOURS_MARIMO: dict[str, str] = {
     "webster": "#CC79A7",
     "anticipatory": "#E69F00",
     "aif": "#009E73",
+    "transferred_plan": "#882255",  # wine, apart from PI's vermillion
 }
 
 # --- routes -----------------------------------------------------------------
@@ -121,6 +126,7 @@ _CTRL_LINESTYLES: dict[str, object] = {
     "webster": (0, (4, 1, 1, 1, 1, 1)),     # dash-dot-dot
     "anticipatory": "--",                   # dashed
     "aif": "-",                             # solid (the proposed controller)
+    "transferred_plan": (0, (3, 1, 1, 1)),  # dash-dot, denser than RF*
 }
 _COMM_LINESTYLES: dict[str, str] = {
     "BL": ":",       # dotted (reference)

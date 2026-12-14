@@ -53,6 +53,15 @@ from .change import (
     plot_change_vs_reference,
     stream_daily_metrics,
 )
+from .perfect_info import (
+    pi_plans_table,
+    pi_search_table,
+    pi_sweep_table,
+    pi_transfer_table,
+    plot_pi_plans,
+    plot_pi_search_trace,
+    plot_pi_transfer_sweep,
+)
 from .primitives import TEXT_W, TEXT_W_HALF, figure_placeholder
 from .robustness import (
     plot_across_day_by_demand,
@@ -130,4 +139,11 @@ __all__ = [
     "plot_learning_uncertainty",
     "plot_within_day_by_demand",
     "plot_across_day_by_demand",
+    "plot_pi_plans",
+    "plot_pi_transfer_sweep",
+    "plot_pi_search_trace",
+    "pi_plans_table",
+    "pi_transfer_table",
+    "pi_sweep_table",
+    "pi_search_table",
 ]
