@@ -295,7 +295,7 @@ def smoke_controls() -> None:
                  "control_interval", "learn_noise", "noise_regime", "stationary",
                  "traveller_window", "controller_window", "forecast", "pi_level"],
         "exp4_transfer": ["tuning_demand", "test_demand", "pi_plan_source"],
-        "exp4_search": ["pi_grid_step"],
+        "exp4_search": ["pi_grid_step", "tuning_seed"],
         "exp5": ["days", "warmup", "seed", "time_step", "control_interval",
                  "traveller_window", "controller_window", "learn_noise",
                  "stationary", "noise_regime"],
@@ -362,10 +362,14 @@ def smoke_perfect_information() -> None:
                  "pi_transfer_sweep.png")
     assert len(pi_sweep_table(sweep)) == 2
 
-    search = pt.tune_pi_plan(make_params, 1.0, grid=(0.2, 0.4), max_passes=1)
+    search = pt.tune_pi_plan(make_params, 1.0, grid=(0.2, 0.4), max_passes=1, seed=100)
     assert search.n_runs <= pt.max_search_runs(2, 1) and search.cost <= search.constant_cost
     _save_figure(plot_pi_search_trace(search, reference_cost=search.cost), "pi_search.png")
-    assert len(pi_search_table(search, stored=plans[1.0], stored_cost=search.cost)) == 3
+    evals = pt.plan_costs(make_params, [(search.constant_split,) * 3, search.plan, plans[1.0]],
+                          1.0, n_last=6)
+    table = pi_search_table(search, stored=plans[1.0], stored_cost=search.cost,
+                            eval_costs=evals, tuning_seed=100, eval_seed=42)
+    assert len(table) == 3 and table.filter(like="evaluation seed").notna().all().all()
 
 
 def smoke_robustness() -> None:

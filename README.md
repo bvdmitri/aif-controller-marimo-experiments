@@ -163,8 +163,8 @@ Notebooks are `00_introduction`, `01_coordination_mechanism`, `02_controller_ben
 `04_perfect_information` goes beyond the paper. It shows the stored PI plans
 (`experiments/results/chosen.json`) and runs PI against AIF at one demand level. It also runs a plan
 tuned at one demand level at another, and repeats a reduced version of the plan search live
-(`src/aif_traffic/pi_tuning.py`: one seed, one start, a 0.05 or 0.10 grid, no 0.01 refinement and no
-cross-demand candidates). The plan transfer and the live search are exploratory; the paper reports
+(`src/aif_traffic/pi_tuning.py`: one tuning seed and a separate evaluation seed, one start, a 0.05 or
+0.10 grid, no 0.01 refinement and no cross-demand candidates). The plan transfer and the live search are exploratory; the paper reports
 neither.
 
 ## Layout

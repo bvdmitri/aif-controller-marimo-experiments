@@ -49,7 +49,9 @@ def _(mo):
            can replace the stored one in step 3.
 
         Each run uses one seed. The paper tunes the plans on five seeds and
-        compares the controllers on ten other seeds.
+        compares the controllers on ten other seeds; **Tune now** likewise
+        searches on a tuning seed and compares the plans on the seed under
+        *Simulation*.
         """
     )
     return
@@ -82,8 +84,8 @@ def _():
         TRANSFER_KEY,
         max_search_runs,
         pi_spec,
+        plan_costs,
         split_grid,
-        steady_state_cost,
         stored_plan,
         stored_plans,
         sweep_run_count,
@@ -135,6 +137,7 @@ def _():
         pi_spec,
         pi_sweep_table,
         pi_transfer_table,
+        plan_costs,
         plot_change_vs_reference,
         plot_controller_queue_comparison,
         plot_green_split_heatmaps_by_controller,
@@ -145,7 +148,6 @@ def _():
         replace,
         run_experiment,
         split_grid,
-        steady_state_cost,
         stored_plan,
         stored_plans,
         sweep_progress_bar,
@@ -583,16 +585,19 @@ def _(mo):
         passes the two grid values on each side of its current value. A split
         changes only when the plan gets cheaper, and the search stops after a
         pass that changes nothing, at most three passes. Each plan is scored by
-        its mean system cost over the last 30 recorded days. The stored plan for
-        the tuning demand is then run once more on the same seed for comparison.
+        its mean system cost over the last 30 recorded days on the **tuning
+        seed**. The best constant split, the live plan and the stored plan for
+        the tuning demand are then run on the seed under *Simulation* (the
+        evaluation seed), which the search has not seen.
 
         The paper's search is larger in five ways. It scores the candidate plans
         on five tuning seeds (100 to 104), each with 90 days and 2000
         travellers. It starts from two plans, the best constant split and a
         hand-picked plan. It refines the splits in steps of 0.01. At each level
         it also tries the plans found at the other levels. And it compares the
-        tuned plans on ten other seeds. Here the search and the comparison use
-        the same seed, so the plan it finds is fitted to that seed's days.
+        tuned plans on ten other seeds, where here the comparison uses one. If
+        the tuning seed equals the evaluation seed, the comparison is in sample:
+        the live plan is fitted to the days it is judged on.
 
         Set the transferred plan in section 3 to *plan from Tune now* to run the
         live plan in place of the stored one.
@@ -604,46 +609,54 @@ def _(mo):
 @app.cell
 def _(mo, nc):
     pi_grid_step = nc.pi_grid_step()
+    tuning_seed = nc.tuning_seed()
     tune_btn = mo.ui.run_button(label="Tune now")
-    return pi_grid_step, tune_btn
+    return pi_grid_step, tune_btn, tuning_seed
 
 
 @app.cell
-def _(is_deployed, max_search_runs, mo, nc, pi_grid_step, split_grid,
-      tune_btn, tuning_demand):
+def _(is_deployed, max_search_runs, mo, nc, pi_grid_step, seed, split_grid,
+      tune_btn, tuning_demand, tuning_seed):
     # On the public server the grid and the number of passes are capped so a
     # click cannot occupy the server for long.
     _deployed = is_deployed()
     tune_step = 0.10 if _deployed else float(pi_grid_step.value)
     tune_passes = 2 if _deployed else 3
     _grid = split_grid(tune_step)
-    _note = (f"Searching at **{float(tuning_demand.value):.1f}×** on {len(_grid)} "
-             f"splits (step {tune_step:.2f}), at most {tune_passes} passes: at most "
-             f"{max_search_runs(len(_grid), tune_passes) + 1} runs, one per plan "
-             "plus the stored plan. The progress bar counts this maximum; the "
-             "search usually stops earlier.")
+    _same = int(tuning_seed.value) == int(seed.value)
+    tune_extra = 1 if _same else 4  # stored plan on the tuning seed, three plans on the evaluation seed
+    _note = (f"Searching at **{float(tuning_demand.value):.1f}×** on seed "
+             f"{int(tuning_seed.value)}, {len(_grid)} splits (step {tune_step:.2f}), "
+             f"at most {tune_passes} passes: at most "
+             f"{max_search_runs(len(_grid), tune_passes) + tune_extra} runs, one per "
+             "plan plus the comparison runs. The progress bar counts this maximum; "
+             "the search usually stops earlier.")
+    if _same:
+        _note += (" The tuning seed equals the evaluation seed, so the comparison "
+                  "is in sample.")
     if _deployed:
         _note += " On this server the grid step is 0.10 and the search stops after two passes."
     mo.vstack([
-        nc.standard_panel({"pi_grid_step": pi_grid_step}, tune_btn,
-                          title="### Search settings"),
+        nc.standard_panel({"pi_grid_step": pi_grid_step, "tuning_seed": tuning_seed},
+                          tune_btn, title="### Search settings"),
         mo.callout(mo.md(_note), kind="info"),
     ])
-    return tune_passes, tune_step
+    return tune_extra, tune_passes, tune_step
 
 
 @app.cell
-def _(base_sim, ci, make_params, max_search_runs, run_experiment, seed,
-      split_grid, steady_state_cost, stored_plan, sweep_progress_bar, time,
-      tune_btn, tune_passes, tune_pi_plan, tune_step, tuning_demand, pi_spec):
+def _(base_sim, ci, make_params, max_search_runs, plan_costs, seed,
+      split_grid, stored_plan, sweep_progress_bar, time, tune_btn, tune_extra,
+      tune_passes, tune_pi_plan, tune_step, tuning_demand, tuning_seed):
     if not tune_btn.value:
-        live_search = live_stored_cost = live_seconds = None
+        live_search = live_stored_cost = live_eval = live_seconds = None
     else:
         _level = float(tuning_demand.value)
         _grid = split_grid(tune_step)
         _stored = stored_plan(_level)
+        _tseed, _eseed = int(tuning_seed.value), int(seed.value)
         _t0 = time.perf_counter()
-        with sweep_progress_bar(max_search_runs(len(_grid), tune_passes) + 1,
+        with sweep_progress_bar(max_search_runs(len(_grid), tune_passes) + tune_extra,
                                 base_sim, title="PI plan search") as _bar:
             def _report(stage, plan, cost, best, best_cost):
                 _bar.update(increment=0, subtitle=(
@@ -653,19 +666,30 @@ def _(base_sim, ci, make_params, max_search_runs, run_experiment, seed,
 
             live_search = tune_pi_plan(
                 make_params, _level, grid=_grid, max_passes=tune_passes,
-                control_interval_min=ci, on_step=_bar.update,
+                control_interval_min=ci, seed=_tseed, on_step=_bar.update,
                 on_evaluation=_report)
+            # The stored plan on the tuning seed (the reference line of the trace).
             _known = {p: c for _s, p, c in live_search.trace}
             if _stored is None:
                 live_stored_cost = None
             elif _stored in _known:
                 live_stored_cost = _known[_stored]
             else:
-                live_stored_cost = steady_state_cost(run_experiment(
-                    make_params(pi_spec(_stored, control_interval_min=ci), _level),
-                    seeds=[int(seed.value)], on_step=_bar.update))
+                live_stored_cost = plan_costs(
+                    make_params, [_stored], _level, control_interval_min=ci,
+                    seed=_tseed, on_step=_bar.update)[_stored]
+            # The three plans on the evaluation seed, which the search has not seen.
+            _compare = [(live_search.constant_split,) * 3, live_search.plan]
+            _compare += [] if _stored is None else [_stored]
+            if _tseed == _eseed:
+                _known = {**_known, **({} if _stored is None else {_stored: live_stored_cost})}
+                live_eval = {p: _known[p] for p in map(tuple, _compare)}
+            else:
+                live_eval = plan_costs(make_params, _compare, _level,
+                                       control_interval_min=ci, seed=_eseed,
+                                       on_step=_bar.update)
         live_seconds = time.perf_counter() - _t0
-    return live_search, live_seconds, live_stored_cost
+    return live_eval, live_search, live_seconds, live_stored_cost
 
 
 @app.cell
@@ -682,13 +706,14 @@ def _(live_search, live_seconds, mo):
 
 
 @app.cell
-def _(live_search, live_stored_cost, pi_search_table, stored_plan,
-      table_block, tuning_demand):
+def _(live_eval, live_search, live_stored_cost, pi_search_table, seed,
+      stored_plan, table_block, tuning_demand, tuning_seed):
     table_block(
         "pi_search_result",
         None if live_search is None else pi_search_table(
             live_search, stored=stored_plan(float(tuning_demand.value)),
-            stored_cost=live_stored_cost),
+            stored_cost=live_stored_cost, eval_costs=live_eval,
+            tuning_seed=int(tuning_seed.value), eval_seed=int(seed.value)),
         extra="_Click **Tune now** to run the search._" if live_search is None else None,
     )
     return
@@ -703,7 +728,8 @@ def _(figure_block, figure_placeholder, live_search, live_stored_cost,
         if live_search is None
         else plot_pi_search_trace(
             live_search, reference_cost=live_stored_cost,
-            reference_label=f"stored plan for {float(tuning_demand.value):.1f}×")
+            reference_label=f"stored plan for {float(tuning_demand.value):.1f}×, "
+                            "tuning seed")
     )
     figure_block("plot_pi_search_trace", fig_trace)
     return

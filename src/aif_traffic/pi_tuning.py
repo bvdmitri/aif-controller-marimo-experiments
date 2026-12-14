@@ -29,7 +29,7 @@ and the comparisons run at whatever scale the caller chooses.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Mapping, Sequence
 
 import numpy as np
@@ -200,24 +200,46 @@ def search_plan(cost: Callable[[Plan], float], grid: Sequence[float], *,
 def tune_pi_plan(make_params: Callable, demand_scale: float, *,
                  grid: Sequence[float] | None = None, max_passes: int = 3,
                  control_interval_min: int = 10, n_last: int = STEADY_STATE_DAYS,
-                 on_step: Callable | None = None,
+                 seed: int | None = None, on_step: Callable | None = None,
                  on_evaluation: Callable | None = None) -> PlanSearch:
     """:func:`search_plan` on the simulator at ``demand_scale``.
 
-    Each candidate is run on the seed of ``make_params(spec, demand_scale)`` and
-    scored by its steady-state cost (:func:`steady_state_cost`). Every candidate
-    sees the same seed, so they are compared on the same simulated days.
-    ``on_step`` is passed to ``run_experiment`` (one tick per simulated day)."""
-    from .simulator import run_experiment
-
+    Each candidate is run on ``seed`` (default: the seed of
+    ``make_params(spec, demand_scale)``) and scored by its steady-state cost
+    (:func:`steady_state_cost`). Every candidate sees the same seed, so they are
+    compared on the same simulated days. Pass a ``seed`` other than the one the
+    plans are later compared on (:func:`plan_costs`) to keep the comparison out
+    of sample, as the paper does with separate tuning seeds. ``on_step`` is
+    passed to ``run_experiment`` (one tick per simulated day)."""
     def cost(plan: Plan) -> float:
-        p = make_params(pi_spec(plan, control_interval_min=control_interval_min),
-                        float(demand_scale))
-        res = run_experiment(p, seeds=[int(p.sim.seed)], on_step=on_step)
-        return steady_state_cost(res, n_last)
+        return plan_costs(make_params, [plan], demand_scale,
+                          control_interval_min=control_interval_min, n_last=n_last,
+                          seed=seed, on_step=on_step)[_plan(plan)]
 
     return search_plan(cost, split_grid() if grid is None else grid,
                        max_passes=max_passes, on_evaluation=on_evaluation)
+
+
+def plan_costs(make_params: Callable, plans: Sequence[Sequence[float]],
+               demand_scale: float, *, control_interval_min: int = 10,
+               n_last: int = STEADY_STATE_DAYS, seed: int | None = None,
+               on_step: Callable | None = None) -> dict[Plan, float]:
+    """Steady-state cost of each distinct plan in ``plans`` at ``demand_scale``,
+    one run per plan on ``seed`` (default: the seed of ``make_params``)."""
+    from .simulator import run_experiment
+
+    out: dict[Plan, float] = {}
+    for values in plans:
+        plan = _plan(values)
+        if plan in out:
+            continue
+        p = make_params(pi_spec(plan, control_interval_min=control_interval_min),
+                        float(demand_scale))
+        if seed is not None:
+            p = replace(p, sim=replace(p.sim, seed=int(seed)))
+        res = run_experiment(p, seeds=[int(p.sim.seed)], on_step=on_step)
+        out[plan] = steady_state_cost(res, n_last)
+    return out
 
 
 # ---------------------------------------------------------------------------

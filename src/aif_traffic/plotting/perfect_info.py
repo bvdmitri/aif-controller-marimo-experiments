@@ -276,17 +276,36 @@ def pi_sweep_table(changes: pd.DataFrame, *, labels: Mapping[str, str] | None = 
 
 
 def pi_search_table(search: PlanSearch, *, stored: Sequence[float] | None = None,
-                    stored_cost: float | None = None) -> pd.DataFrame:
+                    stored_cost: float | None = None,
+                    eval_costs: Mapping[tuple, float] | None = None,
+                    tuning_seed: int | None = None,
+                    eval_seed: int | None = None) -> pd.DataFrame:
     """The best constant split, the plan the live search found and, when given,
-    the stored plan, each with its steady-state cost on the search run and the
-    change against the best constant split."""
+    the stored plan, each with its steady-state cost on the tuning seed (the
+    search run) and the change against the best constant split.
+
+    With ``eval_costs`` (plan -> steady-state cost on the evaluation seed, from
+    :func:`aif_traffic.pi_tuning.plan_costs`) two more columns give the cost and
+    the change against the best constant split on the evaluation seed."""
+    t = "" if tuning_seed is None else f" {int(tuning_seed)}"
+    e = "" if eval_seed is None else f" {int(eval_seed)}"
     entries = [("best constant split", (search.constant_split,) * 3, search.constant_cost),
                ("live search", search.plan, search.cost)]
     if stored is not None and stored_cost is not None:
         entries.append(("stored plan (paper search)", tuple(stored), stored_cost))
+    const = (round(float(search.constant_split), 2),) * 3
+    ref_eval = None if eval_costs is None else eval_costs.get(const)
     rows = []
     for name, plan, cost in entries:
-        rows.append({"plan": name, **{p: float(v) for p, v in zip(_PERIODS, plan)},
-                     "steady-state cost [veh-min]": round(float(cost)),
-                     "vs best constant [%]": 100.0 * (float(cost) / search.constant_cost - 1.0)})
+        row = {"plan": name, **{p: float(v) for p, v in zip(_PERIODS, plan)},
+               f"cost, tuning seed{t} [veh-min]": round(float(cost)),
+               "vs best constant, tuning [%]":
+                   100.0 * (float(cost) / search.constant_cost - 1.0)}
+        if eval_costs is not None:
+            c = eval_costs.get(tuple(round(float(v), 2) for v in plan))
+            row[f"cost, evaluation seed{e} [veh-min]"] = (
+                np.nan if c is None else round(float(c)))
+            row["vs best constant, evaluation [%]"] = (
+                np.nan if c is None or not ref_eval else 100.0 * (float(c) / ref_eval - 1.0))
+        rows.append(row)
     return pd.DataFrame(rows)

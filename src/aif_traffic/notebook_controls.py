@@ -167,6 +167,12 @@ DESCRIPTIONS: dict[str, str] = {
         "Step of the split grid from 0.10 to 0.75 that **Tune now** searches. "
         "0.05 is the paper's coarse grid; 0.10 needs about half the runs."
     ),
+    "tuning_seed": (
+        "Seed on which **Tune now** scores the candidate plans. The live plan, "
+        "the stored plan and the best constant split are then compared on the "
+        "seed under *Simulation*, so the comparison is out of sample unless the "
+        "two seeds are equal. The paper tunes on seeds 100 to 104."
+    ),
 }
 
 
@@ -324,6 +330,10 @@ def pi_grid_step():
                           label="search grid step")
 
 
+def tuning_seed():
+    return mo.ui.slider(0, 200, value=100, label="tuning seed")
+
+
 # ---------------------------------------------------------------------------
 # Canonical layout: fixed order + grouping. ``standard_panel`` renders only the
 # controls that were passed, so notebooks select a subset but the structure,
@@ -342,7 +352,8 @@ _GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Communication", ("comm_mechanism", "compliance")),
     ("Benchmark", ("controllers", "forecast")),
     ("Perfect information", ("pi_level", "tuning_demand", "test_demand",
-                             "pi_plan_source", "pi_grid_step")),
+                             "pi_plan_source", "pi_grid_step",
+                             "tuning_seed")),
     ("AIF controller", ("gamma", "omega", "sigma_pref", "phi_grid", "k_L")),
 )
 

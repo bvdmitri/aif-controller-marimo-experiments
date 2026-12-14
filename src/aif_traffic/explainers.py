@@ -347,9 +347,11 @@ travellers; the benchmark then compares the tuned plans on ten other seeds.
 constant split on the grid, then passes over the three periods (the full grid
 in the first pass, the two grid values on each side of the current split after
 that) until a pass changes nothing, at most three passes. It scores each plan on
-the notebook's seed, days and travellers, and the comparison runs on the same
-seed, so the plan it returns is fitted to that seed's days. On the public server
-the grid step is 0.10 and the search stops after two passes.
+a tuning seed (default 100) with the notebook's days and travellers. The best
+constant split, the live plan and the stored plan are then compared on the
+evaluation seed (the seed under *Simulation*), which the search has not seen;
+with equal seeds the comparison is in sample. On the public server the grid step
+is 0.10 and the search stops after two passes.
 
 **Plan transfer (exploratory, not part of the paper).** A plan tuned at one
 demand level is run at another (the test demand), next to the plan tuned at the
@@ -660,15 +662,17 @@ CHART_GUIDE: dict[str, dict] = {
         "what": "The steady-state cost of every plan the live search simulated, "
         "in the order it ran them: grey points are the constant splits, coloured "
         "points the passes over the three periods, and the black step line the "
-        "cheapest plan found so far. The dashed line is the stored plan for the "
-        "tuning demand on the same run, when one is stored. Panel (a) shows every "
+        "cheapest plan found so far, all on the tuning seed. The dashed line is "
+        "the stored plan for the tuning demand on the tuning seed, when one is "
+        "stored. Panel (a) shows every "
         "plan, on a logarithmic axis when the costs span more than a factor of "
         "five; panel (b) repeats the plans within 5% of the cheapest on a linear "
         "axis.",
         "read": "The black line drops each time the search finds a cheaper plan "
         "and is flat at the end, when a pass changes nothing. A black line below "
-        "the dashed one is a plan that is cheaper than the stored plan on this "
-        "seed; the search and the comparison use the same seed.",
+        "the dashed one is a plan that is cheaper than the stored plan on the "
+        "tuning seed, which the search optimises; the result table shows whether "
+        "it is also cheaper on the evaluation seed.",
     },
     "plot_route_choice_heatmaps": {
         "title": "Route-choice heatmaps",
@@ -982,12 +986,15 @@ TABLE_GUIDE: dict[str, dict] = {
         "title": "Live plan search result",
         "what": "The best constant split, the plan the live search found and the "
         "stored plan for the tuning demand (when one is stored), each with its "
-        "three splits, its steady-state cost on the search run and the change "
-        "against the best constant split in percent.",
-        "read": "The live plan is never more expensive than the best constant "
-        "split, because the search starts from it. The search and this table use "
-        "one seed, so a live plan cheaper than the stored plan is cheaper on this "
-        "seed's days, not on average.",
+        "three splits, its steady-state cost on the tuning seed (the search run) "
+        "and on the evaluation seed, and the change against the best constant "
+        "split on each, in percent.",
+        "read": "On the tuning seed the live plan is never more expensive than "
+        "the best constant split, because the search starts from it. The "
+        "evaluation columns are out of sample: a live plan that is cheaper on the "
+        "tuning seed but not on the evaluation seed is fitted to the tuning "
+        "seed's days. One evaluation seed is one sample; the paper compares on "
+        "ten.",
     },
     "communication_summary_table": {
         "title": "Communication summary",

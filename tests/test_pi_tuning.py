@@ -114,6 +114,30 @@ def test_tune_and_transfer_run_on_the_simulator():
     assert same[pt.TRANSFER_KEY] is same[pt.RETUNED_KEY]
 
 
+def test_search_scores_on_the_tuning_seed_and_compares_on_another(monkeypatch):
+    import aif_traffic.simulator as sim
+
+    real, seen = sim.run_experiment, []
+
+    def recording(p, seeds=None, **kw):
+        seen.append((int(p.sim.seed), list(seeds)))
+        return real(p, seeds=seeds, **kw)
+
+    monkeypatch.setattr(sim, "run_experiment", recording)
+    res = pt.tune_pi_plan(_tiny, 1.2, grid=(0.2, 0.5), max_passes=1, seed=11)
+    assert seen and all(s == (11, [11]) for s in seen)  # every candidate on seed 11
+
+    seen.clear()
+    plans = [(res.constant_split,) * 3, res.plan, res.plan]
+    costs = pt.plan_costs(_tiny, plans, 1.2)  # default: the seed of make_params (5)
+    assert set(costs) == {pt._plan(p) for p in plans}
+    assert len(seen) == len(costs) and all(s == (5, [5]) for s in seen)  # no duplicate runs
+
+    # Same seed, same plan: the cost matches the search trace.
+    again = pt.plan_costs(_tiny, [res.plan], 1.2, seed=11)
+    assert again[res.plan] == pytest.approx(dict((p, c) for _s, p, c in res.trace)[res.plan])
+
+
 def _sweep_frame():
     rows = []
     for d in (0.8, 1.0, 1.2):
@@ -147,4 +171,13 @@ def test_charts_and_tables_build():
     res = pt.search_plan(_quadratic((0.30, 0.15, 0.25)), pt.split_grid(0.10))
     assert isinstance(pl.plot_pi_search_trace(res, reference_cost=1001.0), Figure)
     st = pl.pi_search_table(res, stored=(0.3, 0.2, 0.3), stored_cost=1002.0)
-    assert len(st) == 3 and st["vs best constant [%]"].iloc[0] == 0.0
+    assert len(st) == 3 and st["vs best constant, tuning [%]"].iloc[0] == 0.0
+    assert not st.filter(like="evaluation").columns.size  # no evaluation costs given
+
+    const = (res.constant_split,) * 3
+    ev = {const: 2000.0, res.plan: 1900.0, (0.3, 0.2, 0.3): 1950.0}
+    st = pl.pi_search_table(res, stored=(0.3, 0.2, 0.3), stored_cost=1002.0,
+                            eval_costs=ev, tuning_seed=100, eval_seed=42)
+    assert "cost, tuning seed 100 [veh-min]" in st and "cost, evaluation seed 42 [veh-min]" in st
+    assert list(st["cost, evaluation seed 42 [veh-min]"]) == [2000, 1900, 1950]
+    assert st["vs best constant, evaluation [%]"].tolist() == pytest.approx([0.0, -5.0, -2.5])
