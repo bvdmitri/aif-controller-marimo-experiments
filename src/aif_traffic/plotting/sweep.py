@@ -74,6 +74,35 @@ def _sweep_label(label) -> str:
     return comm_label(str(label))
 
 
+def _display_w() -> float:
+    """Width to author a figure at: the notebook display width when the active
+    style has one (so the notebook does not stretch a narrow figure into flat
+    panels), else the text width. The paper style sets both equal, so exported
+    paper figures are unchanged."""
+    return max(text_w(), float(getattr(active_style(), "fig_display_w", 0) or 0))
+
+
+def _fit_top_legend(fig, legend, top: float = 0.87, pad_in: float = 0.04) -> None:
+    """Lower the panels below a figure legend placed above them, when they meet.
+
+    ``fig.tight_layout(rect=(0, 0, 1, top))`` reserves a fixed fraction of the
+    height for the legend, which is too little when the figure is short and the
+    legend has several rows (six information settings at the notebook size).
+    This measures the drawn legend and the panels (with their labels and
+    annotations) and, only if they overlap, re-runs the layout with a lower top.
+    Figures that already fit are left untouched."""
+    renderer = fig.canvas.get_renderer()
+    h = fig.bbox.height
+    for _ in range(3):
+        leg_bottom = legend.get_window_extent(renderer).y0 / h
+        axes_top = max(ax.get_tightbbox(renderer).y1 for ax in fig.axes) / h
+        gap = leg_bottom - pad_in * fig.dpi / h - axes_top
+        if gap >= 0:
+            return
+        top += gap
+        fig.tight_layout(rect=(0, 0, 1, top))
+
+
 def _legend_ncol(items) -> int:
     """Legend columns: 2 for the long full communication names (so they do not
     overflow the figure width), else up to 5 across."""
@@ -279,7 +308,7 @@ def plot_belief_sd_sweep(results_by_label: Mapping[str, object]):
     # two SD panels are roughly square rather than two stacked full-width strips.
     # Each panel has its own "day" axis since they sit next to one another.
     fig, axes = plt.subplots(
-        1, len(panels), figsize=(text_w(), text_w() * 0.44),
+        1, len(panels), figsize=(_display_w(), _display_w() * 0.44),
     )
     # Slightly enlarged fonts, so the panel does not read flat.
     for ax, (ylabel, fn) in zip(axes, panels):
@@ -303,10 +332,11 @@ def plot_belief_sd_sweep(results_by_label: Mapping[str, object]):
     # legend). Two columns keep the full communication names from
     # overflowing the figure width.
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles=handles, labels=labels, loc="upper center",
-               ncol=_legend_ncol(items), frameon=False,
-               bbox_to_anchor=(0.5, 1.02), fontsize=7.5)
+    legend = fig.legend(handles=handles, labels=labels, loc="upper center",
+                        ncol=_legend_ncol(items), frameon=False,
+                        bbox_to_anchor=(0.5, 1.02), fontsize=7.5)
     fig.tight_layout(rect=(0, 0, 1, 0.87))
+    _fit_top_legend(fig, legend)
     return fig
 
 
@@ -334,7 +364,7 @@ def plot_communication_cost(results_by_label: Mapping[str, object],
     styles = _linestyles_for_labels(labels)
     lw = active_style().line_main
 
-    fig, (ax_t, ax_b) = plt.subplots(1, 2, figsize=(text_w(), text_w() * 0.42))
+    fig, (ax_t, ax_b) = plt.subplots(1, 2, figsize=(_display_w(), _display_w() * 0.42))
 
     # (a) daily cost trend, with the steady-state window shaded.
     last_day = first_day = None
@@ -386,8 +416,9 @@ def plot_communication_cost(results_by_label: Mapping[str, object],
     # names (abbreviation in parentheses). Panel (b)'s x-axis keeps the short
     # abbreviations, so the legend is the only place the names are spelled out.
     handles, labels = ax_t.get_legend_handles_labels()
-    fig.legend(handles=handles, labels=labels, loc="upper center",
-               ncol=_legend_ncol(items), frameon=False,
-               bbox_to_anchor=(0.5, 1.02), fontsize=7.5)
+    legend = fig.legend(handles=handles, labels=labels, loc="upper center",
+                        ncol=_legend_ncol(items), frameon=False,
+                        bbox_to_anchor=(0.5, 1.02), fontsize=7.5)
     fig.tight_layout(rect=(0, 0, 1, 0.87))
+    _fit_top_legend(fig, legend)
     return fig
