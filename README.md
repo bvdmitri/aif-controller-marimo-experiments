@@ -12,7 +12,7 @@ Inference agent template, differing only in what their latent states represent, 
 the timescale on which they act. Coordination is not imposed by a shared objective or a central
 planner; it emerges from each agent repeatedly minimising its own free energy.
 
-**Interactive version:** <https://aif-controller.experiments.bvdmitri.me/>: the notebooks served as a
+**Interactive version:** <https://intersection.aif-traffic.com/>: the notebooks served as a
 read-only web app, with hyperparameters exposed as sliders and the simulation re-running live. No
 installation needed.
 
