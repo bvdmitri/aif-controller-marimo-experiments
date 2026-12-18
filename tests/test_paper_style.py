@@ -87,13 +87,10 @@ def test_charts_render_at_paper_width():
 
 
 def test_export_paper_figures_runs_headless(tmp_path: Path):
-    """The export path renders + writes PDFs on a reduced config (no full run)."""
+    """The export writes every generated paper figure, and nothing else, on a
+    reduced config (Sections 5.3 and 5.5 from the committed data)."""
     import scripts.export_paper_figures as exp
 
     written = exp.export_all(tmp_path, quick=True)
-    assert written, "no figures written"
-    assert (tmp_path / "INDEX.md").exists()
-    # A representative few exist as PDFs.
-    for stem in ("exp1_coupled_within_day", "exp2_controller_metrics",
-                 "exp3_within_day_by_setting"):
-        assert (tmp_path / f"{stem}.pdf").exists(), stem
+    assert written == [f for _, f, _, _ in exp.FIGURES]
+    assert sorted(x.name for x in tmp_path.iterdir()) == sorted(written + ["INDEX.md"])

@@ -1,30 +1,15 @@
 # Paper figures
 
-Rendered in the `paper` style at the notebook gold defaults (medium measurement noise, stationary continuous filtering; config: {'days': 90, 'n_agents': 2000}, seed 42).
+Written by `uv run python scripts/export_paper_figures.py` (config: {'days': 90, 'n_agents': 2000}, seed 42). The file names are those the manuscript's `\includegraphics` uses; Figures 1 and 2 are drawings.
 
-| file | figure |
-| --- | --- |
-| `shifted_sine_demand_profiles.pdf` | Demand profile  (`plot_demand_profile`) |
-| `exp1_within_day_tt_vs_belief.pdf` | Within-day travel time: realised vs belief  (`plot_within_day_tt_vs_belief`) |
-| `exp1_coupled_within_day.pdf` | Coupled within-day: flow & green split  (`plot_coupled_within_day`) |
-| `within_day_profile.pdf` | plot_within_day_profile  (`plot_within_day_profile`) |
-| `across_day_profile.pdf` | Day-to-day co-adaptation  (`plot_co_adaptation`) |
-| `exp1_learning_uncertainty.pdf` | Learning uncertainty over days  (`plot_learning_uncertainty`) |
-| `exp1_signal_day.pdf` | Within-day queues & green split  (`plot_signal_day`) |
-| `exp1_green_split_heatmap.pdf` | Green-split / queue heatmap  (`plot_green_split_heatmap`) |
-| `exp1_daily_system_cost.pdf` | Daily system cost  (`plot_daily_system_cost`) |
-| `exp1_route_share_over_days.pdf` | Route share over days  (`plot_route_share_over_days`) |
-| `exp2_controller_metrics.pdf` | Controller metrics  (`plot_controller_metrics`) |
-| `controller_comparison.pdf` | Controller day-series: cost & total queue  (`plot_controller_queue_comparison`) |
-| `within_day_queue_controllers.pdf` | Within-day queue by controller  (`plot_within_day_queue_by_controller`) |
-| `green_split_controllers.pdf` | Green split by controller  (`plot_green_split_heatmaps_by_controller`) |
-| `exp2_learned_obs_noise.pdf` | Learned observation noise  (`plot_learned_obs_noise`) |
-| `belief_sd_communication.pdf` | Belief uncertainty by setting  (`plot_belief_sd_sweep`) |
-| `communication_cost.pdf` | System cost by setting  (`plot_communication_cost`) |
-| `exp3_within_day_by_setting.pdf` | Within-day belief vs reality by setting  (`plot_within_day_by_setting`) |
-| `within_day_communication.pdf` | Within-day realised vs belief by setting  (`plot_within_day_communication`) |
-| `vary_observation_info_a.pdf` | Route-choice heatmaps  (`plot_route_choice_heatmaps`) |
-| `vary_observation_info_b.pdf` | Route-choice heatmaps  (`plot_route_choice_heatmaps`) |
-| `robustness_within_day_demand.pdf` | Within-day adaptation by demand  (`plot_within_day_by_demand`) |
-| `robustness_across_day_demand.pdf` | Across-day learning by demand  (`plot_across_day_by_demand`) |
-| `communication_cost_table.tex` | tab:communication-cost (table) |
+| Figure | File | Shows | Produced by |
+| --- | --- | --- | --- |
+| 3 | `across_day_profile.pdf` | day-to-day learning profiles | `scripts/export_paper_figures.py` |
+| 4 | `within_day_profile.pdf` | within-day coupled profiles (last day) | `scripts/export_paper_figures.py` |
+| 5 | `communication_cost_xyupd_1-4.pdf` | belief uncertainty and system cost by information setting (ten seeds) | `experiments/communication_xyupd.py` |
+| 6 | `vary_observation_info_b_xyupd.pdf` | queue L2 heatmaps by information setting | `experiments/communication_xyupd.py` |
+| 7 | `robustness_within_day_demand.pdf` | within-day adaptation by demand level | `scripts/export_paper_figures.py` |
+| 8 | `robustness_across_day_demand.pdf` | day-to-day learning by demand level | `scripts/export_paper_figures.py` |
+| 9 | `controller_comparison_AIF20_xyupd.pdf` | daily system cost by controller (ten seeds) | `experiments/controllers_xyupd.py` |
+| 10 | `green_split_controllers_AIF20_xyupd.pdf` | green split heatmaps by controller | `experiments/controllers_xyupd.py` |
+| D.1 | `within_day_queue_controllers_only_xyupd.pdf` | last-day queues by controller and demand level | `experiments/controllers_xyupd.py` |

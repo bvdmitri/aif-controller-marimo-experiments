@@ -123,41 +123,52 @@ comparisons.
 
 ## Reproducing the paper
 
-```bash
-uv run python scripts/export_paper_figures.py            # full paper scale -> paper_figures/
-uv run python scripts/export_paper_figures.py --quick    # fast reduced-scale check
-```
-
-This writes vector PDFs and an `INDEX.md` into `paper_figures/`; the PDFs drop straight into the LaTeX
-`\includegraphics`. The full-scale run takes on the order of tens of minutes.
-
-| Paper item | Produced by |
-|---|---|
-| Fig. 3 day-to-day learning profiles | `notebooks/01_coordination_mechanism.py` |
-| Fig. 4 within-day coupled profiles | `scripts/export_paper_figures.py` (export-only) |
-| Fig. 5 belief uncertainty by setting (BL, CG, SN, CG+SN, LC) | `scripts/export_paper_figures.py` (also in `notebooks/02_information_communication.py`) |
-| Fig. 6 queue `L2` heatmaps by setting (BL, CG, SN, CG+SN, LC) | `scripts/export_paper_figures.py` (export-only) |
-| Fig. 7 system cost by setting (ten seeds) | `experiments/paper_figures.py` |
-| Figs. 8–9 robustness to demand | `notebooks/03_varying_demand.py` |
-| Figs. 10–12 controller comparison | `experiments/paper_figures.py` |
-| Table 3 belief-level mechanism (ten seeds) | `experiments/results/summary.csv` (I6 runs) |
-| Table 5 controller metrics | `experiments/paper_tables.py` |
-| Table 6 cost relative to the perfect information baseline by demand level | `experiments/paper_tables.py` |
-| Tables B.2–B.3 tuned benchmark settings, same-day forecast | `experiments/paper_tables.py` |
-| Table A.1 hyperparameters | `src/aif_traffic/parameters.py` (the single source of truth) |
-| Not in the paper: tuned PI plans in isolation, plan transfer across demand levels, live plan search | `notebooks_extra/perfect_information.py` (exploratory; to be folded into `04_benchmark_controllers`) |
-
-The controller comparison (Figs. 10–12, Tables 5, 6, B.2 and B.3) is computed by the cached
-multi-seed runner in `experiments/`: ten evaluation seeds (42–51), every free benchmark parameter tuned
-at each demand level on five separate seeds (100–104), and AC and AIF forecasting from the previous
-day's inflows. The run summaries are committed, so the tables rebuild without re-running; the figures
-need the per-run cache, which the runner writes to `experiments/results/runs/`:
+One command writes every figure of the paper that the code produces, in the paper style, as vector
+PDFs named as in the manuscript, so they drop straight into the LaTeX `pictures/` folder:
 
 ```bash
-uv run python experiments/run_experiments.py              # all runs (cached per run; hours)
-uv run python experiments/paper_tables.py                 # Tables 5, 6, B.2, B.3 -> experiments/paper/
-uv run python experiments/paper_figures.py                # Figs. 7, 10-12 -> experiments/paper/
+uv run python scripts/export_paper_figures.py            # -> paper_figures/ (a few minutes)
+uv run python scripts/export_paper_figures.py --rerun    # also recompute the ten-seed data
+uv run python scripts/export_paper_figures.py --quick    # fast smoke check, not results
 ```
+
+| Figure | File in `paper_figures/` | Data |
+|---|---|---|
+| 3 day-to-day learning profiles | `across_day_profile.pdf` | simulated by the script (seed 42) |
+| 4 within-day coupled profiles | `within_day_profile.pdf` | simulated by the script (seed 42) |
+| 5 belief uncertainty and system cost by information setting | `communication_cost_xyupd_1-4.pdf` | `experiments/paper/communication_xyupd_data.pkl.gz` (ten seeds) |
+| 6 queue `L2` heatmaps by information setting | `vary_observation_info_b_xyupd.pdf` | same file (seed 42) |
+| 7 within-day adaptation by demand level | `robustness_within_day_demand.pdf` | simulated by the script (seed 42) |
+| 8 day-to-day learning by demand level | `robustness_across_day_demand.pdf` | simulated by the script (seed 42) |
+| 9 daily system cost by controller | `controller_comparison_AIF20_xyupd.pdf` | `experiments/paper/controllers_xyupd_data.pkl.gz` (ten seeds) |
+| 10 green split by controller | `green_split_controllers_AIF20_xyupd.pdf` | same file (seed 42) |
+| D.1 last-day queues by controller and demand level | `within_day_queue_controllers_only_xyupd.pdf` | same file (seed 42) |
+
+Figures 1 (the network) and 2 (the two-layer model) are drawings. All runs use the default parameters
+of `src/aif_traffic/parameters.py`, which the notebooks also start from (`tests/test_export_parity.py`
+checks this). The figures use Arial; where it is missing they fall back to Liberation Sans if installed, which has
+the same metrics (`paper-figures.yml` installs Arial on CI).
+
+Figures 3, 4, 7 and 8 are simulated each time (one AIF run and one run per demand level). Figures 5,
+6, 9, 10 and D.1 are drawn from the committed ten-seed data, which the notebooks of Sections 5.3 and
+5.5 show as well. `--rerun` recomputes that data from the simulations first: the 60 runs of the six
+information settings (`experiments/communication_xyupd.py`) and the 131 benchmark runs
+(`experiments/controllers_xyupd.py`, including AIF with a 20-min prediction horizon). Runs are cached in
+`experiments/results/runs/`; from an empty cache that is about 190 runs of one to two minutes each,
+run in parallel (`--workers`). Each script also
+runs on its own (`--plot-only` redraws from the saved data). A rerun is checked against the committed
+run summaries and reproduces them exactly on the machine that made them; on other hardware the last
+digits can differ and, through the travellers' sampled route choices, a few runs can drift by a
+fraction of a percent.
+
+The numbers in the tables come from the committed run summaries `experiments/results/summary.csv`
+(benchmark runs B1, information runs I6), `experiments/paper/communication_xyupd_stats.csv` (Table 2,
+with confidence intervals and seed-paired changes) and `experiments/paper/horizon_xyupd.csv` (AC and
+AIF at each other's prediction horizon, `experiments/horizon_xyupd.py`). The settings tuned per demand
+level are in `experiments/results/chosen.json`, and the hyperparameters in
+`src/aif_traffic/parameters.py`. The full multi-seed experiment, with the tuning of the benchmarks on
+separate seeds, is `experiments/run_experiments.py` (cached per run; hours);
+`experiments/paper_tables.py` writes LaTeX versions of the benchmark tables to `experiments/paper/`.
 
 Notebooks follow the paper's Section 5: `00_introduction`, `01_coordination_mechanism` (5.2),
 `02_information_communication` (5.3), `03_varying_demand` (5.4) and `04_benchmark_controllers` (5.5).
@@ -182,7 +193,8 @@ src/aif_traffic/
   plotting/         pure Figure-returning helpers
 notebooks/          00_introduction + experiment notebooks
 scripts/            export_paper_figures.py, smoke_notebooks.py, usage_summary.py
-experiments/        multi-seed runner, result summaries, controller-comparison tables and figures
+experiments/        multi-seed runner, run summaries, the data behind the ten-seed figures and tables
+paper_figures/      the paper's generated figures (scripts/export_paper_figures.py)
 tests/              pytest contract + behavioural characterization tests
 ```
 
@@ -220,7 +232,7 @@ establishes that the intersection queue is low at the peak *because* travellers 
 narrated summary with `-s`.
 
 Per-push CI (`.github/workflows/ci.yml`) runs the fast tests and the notebook smoke.
-`paper-figures.yml` (manual dispatch and version tags) renders the paper figures and uploads
+`paper-figures.yml` (every push, and on demand) renders the paper figures and uploads
 `paper_figures/` as a downloadable artifact. The `--runslow` suite is not run in CI.
 
 ## Citation

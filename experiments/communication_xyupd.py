@@ -1,10 +1,13 @@
-"""Section 5.3 (information communication) with ten seeds and six settings throughout.
+"""Section 5.3 (information communication): Figures 5 and 6 and the data behind them.
 
 Usage (from the repo root)::
 
-    uv run python experiments/communication_xyupd.py               # full scale
+    uv run python experiments/communication_xyupd.py               # runs + data + figures
+    uv run python experiments/communication_xyupd.py --plot-only   # figures from saved data
     uv run python experiments/communication_xyupd.py --quick       # smoke scale
-    uv run python experiments/communication_xyupd.py --workers 8
+
+``scripts/export_paper_figures.py`` calls this script's :func:`make_figures`
+together with the other paper figures.
 
 Reads, and computes where missing, the I6 runs of ``run_experiments.py``: the
 six information settings BL, CG, SN, CG+SN, LC and LC+SN (LC is ``RT`` in the
@@ -14,18 +17,21 @@ exactly as in ``run_experiments.i_entries``, so the cache keys match the rows
 of ``results/summary.csv``. Runs cached before the controller frame was saved
 are re-run once (``lib.ensure_controller``).
 
-Writes to ``experiments/paper/`` (``paper/quick/`` with ``--quick``); the
-earlier figures and tables are left untouched:
+The figures go to ``paper_figures/`` under the file names the manuscript uses:
 
-* ``communication_cost_xyupd.pdf``: replaces Figures 5 and 7(a,b). (a) the
-  travellers' posterior SD on TT_alpha, (b) the controller's posterior SD on its
-  daily junction queueing delay, (c) the daily system cost, each the mean over
-  the seeds with a 95% confidence band; (d) the change against BL in the
+* ``communication_cost_xyupd_1-4.pdf`` (Figure 5): (a) the travellers'
+  posterior SD on TT_alpha, (b) the controller's posterior SD on its daily
+  junction queueing delay, (c) the daily system cost, each the mean over the
+  seeds with a 95% confidence band; (d) the change against BL in the
   steady-state system cost and in the A-B and C-D travel times (seed-paired).
-* ``vary_observation_info_b_xyupd.pdf``: replaces Figure 6. Queue L2 as
-  day x time-of-day heatmaps for all six settings, from the seed-42 run of the
-  same batch (a representative seed; the ten-seed variability is in the table).
-* ``tab_communication_mechanism_xyupd.tex``: replaces Table 3. Six settings,
+* ``vary_observation_info_b_xyupd.pdf`` (Figure 6): queue L2 as day x
+  time-of-day heatmaps for all six settings, from the seed-42 run of the same
+  batch (a representative seed; the ten-seed variability is in the table).
+
+The data and tables go to ``experiments/paper/`` (``paper/quick/`` and its
+figures too with ``--quick``):
+
+* ``tab_communication_mechanism_xyupd.tex``: Table 2 with more rows. Six settings,
   rows grouped as beliefs, behaviour and queue, and cost, with four rows added:
   the travellers' and the controller's posterior SD, the day-to-day SD of the
   daily peak L2, and the day-to-day SD of the daily system cost.
@@ -33,7 +39,8 @@ earlier figures and tables are left untouched:
   seeds and its seed-paired change against BL, for quoting in the text.
 * ``communication_xyupd_data.pkl.gz``: the per-day series and per-run metrics
   behind the figures, so ``--plot-only`` can restyle them without the run cache
-  (and on a machine with Arial installed).
+  (and on a machine with Arial installed). The notebook of Section 5.3 shows the
+  same data (``aif_traffic.information``).
 """
 
 from __future__ import annotations
@@ -58,14 +65,14 @@ import run_experiments as R  # noqa: E402
 from aif_traffic import plotting as pl  # noqa: E402
 from aif_traffic.plotting import apply_style  # noqa: E402
 from aif_traffic.plotting.change import (  # noqa: E402
-    QUANTITIES, QUANTITY_COLOURS, QUANTITY_HATCH, QUANTITY_LABELS,
-    draw_change_bars, paired_change,
+    QUANTITIES, paired_change,
 )
 from aif_traffic.plotting.palette import comm_colour, comm_label, comm_linestyle  # noqa: E402
 from aif_traffic.plotting.primitives import light_borders, panel_label  # noqa: E402
 from aif_traffic.plotting.style import text_w  # noqa: E402
 
 OUT = HERE / "paper"
+FIG_OUT = HERE.parent / "paper_figures"
 SUFFIX = "_xyupd"
 SETTINGS = ["BL", "CG", "SN", "CG+SN", "RT", "RT+SN"]
 LABEL = {"RT": "LC", "RT+SN": "LC+SN"}  # RT is the live-congestion channel, LC in the paper
@@ -207,28 +214,8 @@ def _bar_handles():
             for q in QUANTITIES]
 
 
-def fig_combined(series: dict, metrics: pd.DataFrame, out: Path) -> None:
-    """2 x 2 layout: (a)-(c) across-day panels, (d) change against BL."""
-    w = text_w()
-    fig, axs = plt.subplots(2, 2, figsize=(w, 0.82 * w))
-    (a, b), (c, d) = axs
-    for ax, (col, ylabel, scale) in zip((a, b, c), LINE_PANELS):
-        _draw_lines(ax, series, col, ylabel, scale)
-    _draw_change(d, metrics)
-    for ax, k in zip((a, b, c, d), "abcd"):
-        panel_label(ax, k)
-    light_borders([a, b, c, d])
-    h, lbl = a.get_legend_handles_labels()
-    fig.tight_layout(rect=(0, 0.05, 1, 0.89))
-    fig.legend(h, lbl, loc="upper center", ncol=3, frameon=False, fontsize=7,
-               bbox_to_anchor=(0.5, 1.0))
-    fig.legend(handles=_bar_handles(), loc="lower center", ncol=3, frameon=False,
-               fontsize=7, bbox_to_anchor=(0.5, 0.0))
-    _save(fig, out, "communication_cost" + SUFFIX)
-
-
 def fig_row(series: dict, metrics: pd.DataFrame, out: Path) -> None:
-    """1 x 4 layout: four square panels in one row, legends above and below."""
+    """Figure 5: four square panels in one row, legends above and below."""
     w = text_w()
     fig, axs = plt.subplots(1, 4, figsize=(w, 0.315 * w))
     ylabels = ["traveller SD on $TT_\\alpha$\n[min]",
@@ -253,10 +240,11 @@ def fig_row(series: dict, metrics: pd.DataFrame, out: Path) -> None:
                bbox_to_anchor=(0.5, 1.0), columnspacing=1.2, handlelength=2.4)
     fig.legend(handles=_bar_handles(), loc="lower center", ncol=3, frameon=False,
                fontsize=6.5, bbox_to_anchor=(0.5, 0.0))
-    _save(fig, out, "communication_cost_row" + SUFFIX)
+    _save(fig, out, "communication_cost" + SUFFIX + "_1-4")
 
 
 def fig_heatmaps(rep_steps: dict, out: Path) -> None:
+    """Figure 6: queue L2 heatmaps, one per setting (seed 42)."""
     by_setting = {lab(s): SimpleNamespace(step=rep_steps[s]) for s in SETTINGS}
     fig = pl.plot_route_choice_heatmaps(by_setting, value="L2")
     _save(fig, out, "vary_observation_info_b" + SUFFIX)
@@ -272,7 +260,6 @@ def _save(fig, out: Path, name: str) -> None:
                  transform=fig.transFigure, zorder=100)
     out.mkdir(parents=True, exist_ok=True)
     fig.savefig(out / f"{name}.pdf", bbox_inches="tight")
-    fig.savefig(out / f"{name}.png", bbox_inches="tight", dpi=200)
     plt.close(fig)
     print("wrote", out / f"{name}.pdf")
 
@@ -370,22 +357,22 @@ def data_path(out: Path) -> Path:
     return out / f"communication{SUFFIX}_data.pkl.gz"
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--quick", action="store_true")
-    ap.add_argument("--workers", type=int, default=12)
-    ap.add_argument("--plot-only", action="store_true",
-                    help="redraw the figures from the saved data file; no simulation runs")
-    a = ap.parse_args()
+def make_figures(fig_out: Path = FIG_OUT, *, rerun: bool = False, quick: bool = False,
+                 workers: int = 12) -> None:
+    """Figures 5 and 6 into ``fig_out``. With ``rerun`` the runs are read (and
+    computed where missing) from the run cache and the data, table and stats
+    files are rewritten first; otherwise the figures come from the saved data."""
     global QUICK
-    QUICK = a.quick
-    out = OUT / "quick" if a.quick else OUT
+    QUICK = quick
+    out = OUT / "quick" if quick else OUT
+    if quick:
+        fig_out = out
 
-    if not a.plot_only:
-        S = R.Scale(a.quick)
-        set_kappa(a.quick)
+    if rerun:
+        S = R.Scale(quick)
+        set_kappa(quick)
         cfgs = build_cfgs(S)
-        lib.ensure_controller([c for by in cfgs.values() for c in by.values()], a.workers,
+        lib.ensure_controller([c for by in cfgs.values() for c in by.values()], workers,
                               "I6 information settings")
         series: dict[str, dict[int, pd.DataFrame]] = {}
         rows = []
@@ -398,7 +385,7 @@ def main() -> None:
                 rows.append({"setting": s, "seed": sd, "key": lib.cfg_key(cfg),
                              **run_metrics(run, ser)})
         metrics = pd.DataFrame(rows)
-        if not a.quick:
+        if not quick:
             check_against_summary(metrics)
         rep = REP_SEED if REP_SEED in S.s10 else S.s10[0]
         rep_steps = {s: lib.load(cfgs[s][rep])["step"][["day", "tau", "L2"]]
@@ -413,9 +400,18 @@ def main() -> None:
     data = pd.read_pickle(data_path(out), compression="gzip")
     apply_style("paper")
     use_arial()
-    fig_combined(data["series"], data["metrics"], out)
-    fig_row(data["series"], data["metrics"], out)
-    fig_heatmaps(data["rep_steps"], out)
+    fig_row(data["series"], data["metrics"], fig_out)
+    fig_heatmaps(data["rep_steps"], fig_out)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--workers", type=int, default=12)
+    ap.add_argument("--plot-only", action="store_true",
+                    help="redraw the figures from the saved data file; no simulation runs")
+    a = ap.parse_args()
+    make_figures(rerun=not a.plot_only, quick=a.quick, workers=a.workers)
 
 
 if __name__ == "__main__":

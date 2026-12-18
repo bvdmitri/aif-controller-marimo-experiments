@@ -45,11 +45,13 @@ RUN uv sync --frozen --no-dev \
 
 COPY notebooks/ ./notebooks/
 
-# The benchmark and perfect information notebooks read the settings tuned per
-# demand level; the benchmark notebook also rebuilds the paper's ten-seed tables
-# from the committed run summaries.
+# The benchmark notebook reads the settings tuned per demand level and rebuilds
+# the paper's ten-seed tables from the committed run summaries; the information
+# and benchmark notebooks show the paper's ten-seed results from the saved data.
 COPY experiments/analysis.py experiments/lib.py experiments/paper_tables.py ./experiments/
 COPY experiments/results/chosen.json experiments/results/summary.csv ./experiments/results/
+COPY experiments/paper/communication_xyupd_data.pkl.gz \
+     experiments/paper/controllers_xyupd_data.pkl.gz ./experiments/paper/
 
 EXPOSE 2718
 
