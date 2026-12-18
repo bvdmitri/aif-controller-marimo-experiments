@@ -13,7 +13,8 @@ together with the other paper figures. The runs are the B1 benchmark runs of
 the manuscript uses:
 
 * ``controller_comparison_AIF20_xyupd.pdf`` (Figure 9): daily system cost, mean
-  over the ten seeds at nominal demand, log scale, AIF with the 20-min horizon.
+  over the ten seeds at nominal demand, AIF with the 20-min horizon; linear scale,
+  with FT1 and FT3 (far above the axis) in a key with their level.
 * ``green_split_controllers_AIF20_xyupd.pdf`` (Figure 10): green split phi_2
   heatmaps, six panels in one row, ``coolwarm`` colour map, seed 42, nominal
   demand, AIF with the 20-min horizon.
@@ -42,7 +43,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
-from matplotlib.ticker import FuncFormatter, LogLocator, MultipleLocator, NullFormatter  # noqa: E402
+from matplotlib.ticker import MultipleLocator  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -212,36 +213,54 @@ def fig_green_split(data: dict, out: Path, aif: str = "AIF-20") -> None:
     _save(fig, out, "green_split_controllers_AIF20" + SUFFIX)
 
 
+# Figure 9: FT1 and FT3 cost several times more than the other controllers, so the
+# axis shows the others on a linear scale and a key gives the level of these two.
+COST_OFF_SCALE = ["FT-paper", "FT-0.65"]
+COST_YLIM = (45, 130)                 # k veh-min
+
+
 def fig_cost(data: dict, out: Path, aif: str = "AIF-20") -> None:
-    """Figure 9: daily system cost at nominal demand, mean over the ten seeds, log
-    scale, for the controllers of Table 4 (untuned RF left out)."""
+    """Figure 9: daily system cost at nominal demand, mean over the ten seeds, for the
+    controllers of Table 4 (untuned RF left out), on a linear scale. FT1 and FT3 lie
+    far above the axis; a key gives their mean cost over the last 30 days."""
     ctrls = [aif if c == "AIF" else c for c in FIG10_CTRLS if c != "RF-paper"]
     ctrls = [c for c in ctrls if c in data["cost"]]
+    mean = {c: np.mean(list(data["cost"][c].values()), axis=0) / 1e3 for c in ctrls}
+    n_days = len(mean[ctrls[0]])
+
+    def handle(c, label=None):
+        col, ls, lw, _ = STYLE[c]
+        return Line2D([0], [0], color=col, ls=ls, lw=lw, label=label or short(c))
+
     w = text_w()
     fig, a = plt.subplots(figsize=(w, 0.42 * w))
-    n_days = 0
     for c in ctrls:
-        cost = np.mean(list(data["cost"][c].values()), axis=0)
-        n_days = len(cost)
+        if c in COST_OFF_SCALE:
+            continue
         col, ls, lw, _ = STYLE[c]
-        a.plot(np.arange(n_days), cost / 1e3, color=col, ls=ls, lw=lw,
-               zorder=3 if c.startswith("AIF") else 2, label=short(c))
+        a.plot(np.arange(n_days), mean[c], color=col, ls=ls, lw=lw,
+               zorder=3 if c.startswith("AIF") else 2)
     a.axvspan(n_days - lib.WINDOW, n_days - 1, color="0.5", alpha=0.10, lw=0, zorder=0)
-    a.set_yscale("log")
-    a.yaxis.set_major_locator(LogLocator(subs=(1.0, 2.0, 5.0)))
-    a.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
-    a.yaxis.set_minor_formatter(NullFormatter())
     a.xaxis.set_major_locator(MultipleLocator(20))
     a.set_xlim(0, n_days - 1)
-    a.set_ylim(top=1200)
+    a.set_ylim(*COST_YLIM)
     a.set_xlabel("day")
     a.set_ylabel("system cost [k veh-min]")
-    a.grid(alpha=0.25, which="both")
+    a.grid(alpha=0.25)
+    off = [c for c in COST_OFF_SCALE if c in ctrls]
+    key = a.legend(handles=[handle(c, f"{short(c)}: {mean[c][-lib.WINDOW:].mean():.0f}")
+                            for c in off],
+                   title="Off scale \u2191  [k veh-min]", title_fontsize=7, fontsize=7,
+                   loc="upper right", bbox_to_anchor=(0.995, 0.985), frameon=True,
+                   framealpha=1.0, edgecolor="0.6", fancybox=False, handlelength=2.6,
+                   borderpad=0.5)
+    key.get_frame().set_linewidth(0.6)
+    key._legend_box.align = "left"
     light_borders([a])
     fig.tight_layout(rect=(0, 0, 1, 0.88))
-    h, lbl = a.get_legend_handles_labels()
-    fig.legend(h, lbl, loc="upper center", ncol=len(ctrls), frameon=False, fontsize=7,
-               bbox_to_anchor=(0.5, 1.0), handlelength=2.4, columnspacing=1.1)
+    fig.legend(handles=[handle(c) for c in ctrls], loc="upper center", ncol=len(ctrls),
+               frameon=False, fontsize=7, bbox_to_anchor=(0.5, 1.0), handlelength=2.4,
+               columnspacing=1.1)
     _save(fig, out, "controller_comparison_AIF20" + SUFFIX)
 
 
