@@ -56,6 +56,21 @@ def _mvn_kl(
     return 0.5 * (tr + quad - k + float(logdet1 - logdet0))
 
 
+def _mvn_kl_diag(
+    mu0: np.ndarray, var0: np.ndarray, mu1: np.ndarray, S1: np.ndarray,
+) -> np.ndarray:
+    """:func:`_mvn_kl` with a diagonal ``S0 = diag(var0)``, for a batch:
+    ``mu0`` and ``var0`` are ``(..., k)``; returns one KL per batch row."""
+    k = mu0.shape[-1]
+    S1_inv = np.linalg.inv(S1)
+    diff = mu1 - mu0
+    tr = var0 @ np.diag(S1_inv)
+    quad = np.einsum("...i,ij,...j->...", diff, S1_inv, diff)
+    logdet0 = np.log(var0).sum(axis=-1)
+    _, logdet1 = np.linalg.slogdet(S1)
+    return 0.5 * (tr + quad - k + (logdet1 - logdet0))
+
+
 class AIFController(BaseController):
     name = "aif"
 
@@ -239,24 +254,27 @@ class AIFController(BaseController):
         sob2 = self._sigma_obs2 if self._learn_obs_noise else (
             np.full(2, self.spec.sigma_obs ** 2)
         )
-        return sob2 * np.array([ref / phi2, ref / phi6])
+        # Works for one split (returns (2,)) and for a grid of splits
+        # (phi2, phi6 arrays of shape (G,); returns (G, 2)).
+        return sob2 * np.stack([ref / np.asarray(phi2), ref / np.asarray(phi6)], axis=-1)
 
     def _rollout_mean(
-        self, L0: np.ndarray, phi2: float, phi6: float, k: int, n_steps: int,
+        self, L0: np.ndarray, phi2, phi6, k: int, n_steps: int,
     ) -> np.ndarray:
         """Roll the store-and-forward queue mean forward ``n_steps`` under a
-        constant split, returning the predicted-queue mean."""
-        cap2 = phi2 * self._cbar2
-        cap6 = phi6 * self._cbar6
-        L = np.array(L0, dtype=float)
+        constant split, returning the predicted-queue mean: ``(2,)`` for one
+        split, ``(G, 2)`` for a grid of splits (``phi2``, ``phi6`` of shape
+        ``(G,)``)."""
+        cap = np.stack([np.asarray(phi2, dtype=float) * self._cbar2,
+                        np.asarray(phi6, dtype=float) * self._cbar6], axis=-1)
+        L = np.broadcast_to(np.asarray(L0, dtype=float), cap.shape).copy()
         for j in range(n_steps):
             t = k + j
             if t >= self._K - 1:
                 break
             a2 = self._inflow2[t - self._N2] if t - self._N2 >= 0 else 0.0
             a6 = self._inflow6[t - self._N6] if t - self._N6 >= 0 else 0.0
-            L[0] = max(0.0, L[0] + self._dt_h * (a2 - cap2))
-            L[1] = max(0.0, L[1] + self._dt_h * (a6 - cap6))
+            L = np.maximum(0.0, L + self._dt_h * (np.array([a2, a6]) - cap))
         return L
 
     def _score_best_split(
@@ -279,33 +297,31 @@ class AIFController(BaseController):
         grid = np.linspace(lo, hi, int(s.phi_grid_size))
         mu_pref = np.zeros(2)
 
-        best_score = -np.inf
-        best_phi2 = phi2_prev
-        best = (float("nan"), float("nan"), float("nan"))
-        P_pref = np.linalg.inv(self._Sigma_pref) if s.point_estimate else None
-        for phi2 in grid:
-            phi6 = sat - phi2
-            mu_o = self._rollout_mean(mu_b, float(phi2), phi6, k, H)
-            if s.point_estimate:
-                # Ablation: same preference and policy prior, but no predicted
-                # covariance, no log-determinant and no information gain.
-                risk = 0.5 * float(mu_o @ P_pref @ mu_o)
-                info = 0.0
-            else:
-                R_fut = self._obs_var(float(phi2), phi6)
-                Sigma_o = np.diag(var_state + R_fut)
-                risk = _mvn_kl(mu_o, Sigma_o, mu_pref, self._Sigma_pref)
-                # Expected information gain about the queue state from the next
-                # (split-dependent) observation: 0.5 sum_m log(1 + var_state/R_m).
-                info = 0.5 * float(np.sum(np.log1p(var_state / R_fut)))
-            efe = risk - s.info_gain_weight * info
-            smooth = s.kappa * (phi2 - phi2_prev) ** 2
-            score = -smooth - s.gamma * efe  # log q(phi) up to a constant
-            if score > best_score:
-                best_score = score
-                best_phi2 = float(phi2)
-                best = (risk, info, efe)
-        return best_phi2, best
+        # All candidate splits at once (one row per candidate).
+        phi6 = sat - grid
+        mu_o = self._rollout_mean(mu_b, grid, phi6, k, H)        # (G, 2)
+        if s.point_estimate:
+            # Ablation: same preference and policy prior, but no predicted
+            # covariance, no log-determinant and no information gain.
+            P_pref = np.linalg.inv(self._Sigma_pref)
+            risk = 0.5 * np.einsum("gi,ij,gj->g", mu_o, P_pref, mu_o)
+            info = np.zeros_like(risk)
+        else:
+            R_fut = self._obs_var(grid, phi6)                    # (G, 2)
+            risk = _mvn_kl_diag(mu_o, var_state + R_fut, mu_pref, self._Sigma_pref)
+            # Expected information gain about the queue state from the next
+            # (split-dependent) observation: 0.5 sum_m log(1 + var_state/R_m).
+            info = 0.5 * np.sum(np.log1p(var_state / R_fut), axis=-1)
+        efe = risk - s.info_gain_weight * info
+        smooth = s.kappa * (grid - phi2_prev) ** 2
+        score = -smooth - s.gamma * efe  # log q(phi) up to a constant
+
+        # The first candidate with the highest score wins; NaN never does.
+        ok = score > -np.inf
+        if not ok.any():
+            return phi2_prev, (float("nan"), float("nan"), float("nan"))
+        i = int(np.argmax(np.where(ok, score, -np.inf)))
+        return float(grid[i]), (float(risk[i]), float(info[i]), float(efe[i]))
 
     # action selection (minimise the EFE: risk - epistemic) ------------
     def decide(self, queue_obs: Mapping[int, float], k: int) -> tuple[float, float]:

@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from aif_traffic.control import build_controller
-from aif_traffic.control.aif_controller import _mvn_kl
+from aif_traffic.control.aif_controller import _mvn_kl, _mvn_kl_diag
 from aif_traffic.parameters import (
     AIFControllerSpec,
     NetworkParams,
@@ -35,6 +35,18 @@ def test_mvn_kl_grows_with_mean_gap():
     near = _mvn_kl(np.array([1.0, 0.0]), S, np.zeros(2), S)
     far = _mvn_kl(np.array([5.0, 0.0]), S, np.zeros(2), S)
     assert far > near > 0.0
+
+
+def test_mvn_kl_diag_matches_dense():
+    """The batched KL used by the split search equals the dense one with a
+    diagonal ``S0``, row by row."""
+    rng = np.random.default_rng(1)
+    mu0 = rng.normal(size=(7, 2))
+    var0 = rng.uniform(0.5, 3.0, size=(7, 2))
+    mu1 = np.array([0.5, -0.2])
+    S1 = np.array([[2.0, 0.3], [0.3, 1.5]])
+    want = [_mvn_kl(m, np.diag(v), mu1, S1) for m, v in zip(mu0, var0)]
+    np.testing.assert_allclose(_mvn_kl_diag(mu0, var0, mu1, S1), want, rtol=1e-12)
 
 
 def _prepare(ctrl, alpha, gamma):

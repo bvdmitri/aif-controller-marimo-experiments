@@ -52,7 +52,6 @@ from typing import NamedTuple
 import jax
 import jax.numpy as jnp
 
-
 # Index conventions for the 4-dim latent vector (F, C, L, phi) per (agent, route).
 F_IDX = 0
 C_IDX = 1
@@ -232,6 +231,33 @@ def _kalman_one_obs(
     return mu_new, Sigma_new
 
 
+def _kalman_one_obs_at(
+    mu: jnp.ndarray,
+    Sigma: jnp.ndarray,
+    idx: int,
+    innovation: jnp.ndarray,
+    R_var: jnp.ndarray,
+    active: jnp.ndarray,
+) -> tuple[jnp.ndarray, jnp.ndarray]:
+    """:func:`_kalman_one_obs` for a direct observation of one latent
+    (``H`` one-hot at ``idx``). Same result: ``H Σ`` is row ``idx`` of ``Σ``
+    and ``H Σ H^T`` is ``Σ[idx, idx]``, without the multiplications by zero."""
+    H_Sigma = Sigma[..., idx, :]                          # (N, 2, D)
+    S = H_Sigma[..., idx] + R_var                         # (N, 2)
+    K = H_Sigma / S[..., None]                            # (N, 2, D)
+
+    gated_innov = active * innovation                     # (N, 2)
+    mu_new = mu + K * gated_innov[..., None]
+
+    Sigma_update = jnp.einsum("...i,...j->...ij", K, H_Sigma)
+    Sigma_new = jnp.where(
+        active[..., None, None] > 0.5,
+        Sigma - Sigma_update,
+        Sigma,
+    )
+    return mu_new, Sigma_new
+
+
 def _laplace_iter_step(
     mu_lin: jnp.ndarray,
     prior_mu: jnp.ndarray,
@@ -291,71 +317,92 @@ def _laplace_iter_step(
     ).astype(prior_mu.dtype)  # (N, R, W)
     active_all = chosen * obs_mask[:, None, :]  # (N, R, W)
 
-    mu = prior_mu
-    Sigma = prior_Sigma
+    # --- y_TT linearised at mu_lin (fixed within this step, so built once) ---
+    # h = F + 60 L / (phi*C) on signalised routes (green=phi), else
+    # F + 60 L / C (green=1). Jacobian rows:
+    #   ∂h/∂F = 1,  ∂h/∂C = -60 L /(C²·green),  ∂h/∂L = 60/(C·green),
+    #   ∂h/∂phi = -60 L /(C·phi²)  on signalised routes, else 0.
+    H_tt = jnp.zeros((N, R, 4), dtype=prior_mu.dtype)
+    H_tt = H_tt.at[..., F_IDX].set(1.0)
+    H_tt = H_tt.at[..., C_IDX].set(-60.0 * L_lin / (C_safe ** 2 * green))
+    H_tt = H_tt.at[..., L_IDX].set(60.0 / denom)
+    H_tt = H_tt.at[..., PHI_IDX].set(
+        jnp.where(sig > 0.5, -60.0 * L_lin / (C_safe * phi_clip ** 2), 0.0)
+    )
+    # Predicted TT at the linearisation point; the innovation below is the
+    # standard-form ``y - H·μ - b`` with ``b = h(mu_lin) - H·mu_lin``. After the
+    # first observation in this iter ``mu`` may have moved off ``mu_lin``; the
+    # next Laplace iter re-linearises around the updated mean so the local
+    # Taylor stays valid.
+    h_pred = F_lin + 60.0 * L_lin / denom
+    H_dot_mu_lin = jnp.einsum("...d,...d->...", H_tt, mu_lin)
 
-    for d in range(W):
+    # Days on which something is relayed (CG / SN); on the other days the relay
+    # folds are exact no-ops and are skipped.
+    relay_L_days = (mask_extra_L_window > 0).any(axis=(0, 1))       # (W,)
+    relay_phi_days = (mask_extra_phi_window > 0).any(axis=(0, 1))   # (W,)
+
+    def _fold_day(d, carry):
+        mu, Sigma = carry
         active_d = active_all[..., d]                     # (N, R)
 
-        # --- y_TT,d: linearise h(F,C,L,phi) at mu_lin ------------------
-        # h = F + 60 L / (phi*C) on signalised routes (green=phi), else
-        # F + 60 L / C (green=1). Jacobian rows:
-        #   ∂h/∂F = 1,  ∂h/∂C = -60 L /(C²·green),  ∂h/∂L = 60/(C·green),
-        #   ∂h/∂phi = -60 L /(C·phi²)  on signalised routes, else 0.
-        H_tt = jnp.zeros((N, R, 4), dtype=mu.dtype)
-        H_tt = H_tt.at[..., F_IDX].set(1.0)
-        H_tt = H_tt.at[..., C_IDX].set(-60.0 * L_lin / (C_safe ** 2 * green))
-        H_tt = H_tt.at[..., L_IDX].set(60.0 / denom)
-        H_tt = H_tt.at[..., PHI_IDX].set(
-            jnp.where(sig > 0.5, -60.0 * L_lin / (C_safe * phi_clip ** 2), 0.0)
-        )
-        # Predicted TT at linearisation point and standard-form innovation
-        # ``y - H·μ - b`` with ``b = h(mu_lin) - H·mu_lin``. After the
-        # first observation in this iter ``mu`` may have moved off
-        # ``mu_lin``; the next Laplace iter re-linearises around the
-        # updated mean so the local Taylor stays valid.
-        h_pred = F_lin + 60.0 * L_lin / denom
+        # --- y_TT,d ------------------------------------------------------
         H_dot_mu = jnp.einsum("...d,...d->...", H_tt, mu)
-        H_dot_mu_lin = jnp.einsum("...d,...d->...", H_tt, mu_lin)
         innovation = y_tt_window[:, d][:, None] - h_pred - (H_dot_mu - H_dot_mu_lin)
         R_var = (sigma_tt_window[:, d][:, None]) ** 2     # (N, R)
 
         mu, Sigma = _kalman_one_obs(mu, Sigma, H_tt, innovation, R_var, active_d)
 
         # --- y_L,d: linear; H_L is one-hot at L_IDX ---------------------
-        H_L = jnp.zeros((N, R, 4), dtype=mu.dtype)
-        H_L = H_L.at[..., L_IDX].set(1.0)
         innov_L = y_L_window[:, d][:, None] - mu[..., L_IDX]
         R_var_L = (sigma_L_window[:, d][:, None]) ** 2
 
-        mu, Sigma = _kalman_one_obs(mu, Sigma, H_L, innov_L, R_var_L, active_d)
+        mu, Sigma = _kalman_one_obs_at(mu, Sigma, L_IDX, innov_L, R_var_L, active_d)
 
         # --- y_phi,d: direct green-split obs, signalised routes only ----
         # H_phi one-hot at PHI_IDX; gated to chosen AND signalised routes.
         # This is what identifies phi separately from the saturation flow C.
-        H_phi = jnp.zeros((N, R, 4), dtype=mu.dtype)
-        H_phi = H_phi.at[..., PHI_IDX].set(1.0)
         innov_phi = y_phi_window[:, d][:, None] - mu[..., PHI_IDX]
         R_var_phi = (sigma_phi_window[:, d][:, None]) ** 2
         active_phi = active_d * sig                       # (N, R)
 
-        mu, Sigma = _kalman_one_obs(mu, Sigma, H_phi, innov_phi, R_var_phi, active_phi)
+        mu, Sigma = _kalman_one_obs_at(mu, Sigma, PHI_IDX, innov_phi, R_var_phi, active_phi)
 
         # --- extra-observation relays (choice-INDEPENDENT) ------------------
-        # CG: y_extra_L,d is a per-route realised queue; reuse the linear H_L
-        # (one-hot at L_IDX). Gated by mask_extra_L (already excludes the chosen
-        # route, so no double counting with the first-hand y_L above).
-        innov_xL = y_extra_L_window[..., d] - mu[..., L_IDX]      # (N, R)
-        R_var_xL = (sigma_extra_L_window[..., d]) ** 2            # (N, R)
-        active_xL = mask_extra_L_window[..., d]                   # (N, R)
-        mu, Sigma = _kalman_one_obs(mu, Sigma, H_L, innov_xL, R_var_xL, active_xL)
+        # CG: y_extra_L,d is a per-route realised queue, folded like y_L (one-hot
+        # at L_IDX). Gated by mask_extra_L (already excludes the chosen route, so
+        # no double counting with the first-hand y_L above).
+        def _relay_L(c):
+            m, S_ = c
+            innov_xL = y_extra_L_window[..., d] - m[..., L_IDX]      # (N, R)
+            R_var_xL = (sigma_extra_L_window[..., d]) ** 2           # (N, R)
+            active_xL = mask_extra_L_window[..., d]                  # (N, R)
+            return _kalman_one_obs_at(m, S_, L_IDX, innov_xL, R_var_xL, active_xL)
 
-        # SN: y_extra_phi,d is a per-route realised green split; reuse H_phi.
-        # Gated by mask_extra_phi AND the signalised mask (phi inert on bypass).
-        innov_xphi = y_extra_phi_window[..., d] - mu[..., PHI_IDX]  # (N, R)
-        R_var_xphi = (sigma_extra_phi_window[..., d]) ** 2          # (N, R)
-        active_xphi = mask_extra_phi_window[..., d] * sig           # (N, R)
-        mu, Sigma = _kalman_one_obs(mu, Sigma, H_phi, innov_xphi, R_var_xphi, active_xphi)
+        # SN: y_extra_phi,d is a per-route realised green split, folded like
+        # y_phi. Gated by mask_extra_phi AND the signalised mask (phi inert on
+        # bypass).
+        def _relay_phi(c):
+            m, S_ = c
+            innov_xphi = y_extra_phi_window[..., d] - m[..., PHI_IDX]  # (N, R)
+            R_var_xphi = (sigma_extra_phi_window[..., d]) ** 2         # (N, R)
+            active_xphi = mask_extra_phi_window[..., d] * sig          # (N, R)
+            return _kalman_one_obs_at(m, S_, PHI_IDX, innov_xphi, R_var_xphi, active_xphi)
+
+        mu, Sigma = jax.lax.cond(relay_L_days[d], _relay_L, lambda c: c, (mu, Sigma))
+        mu, Sigma = jax.lax.cond(relay_phi_days[d], _relay_phi, lambda c: c, (mu, Sigma))
+        return mu, Sigma
+
+    # One compiled loop over the window days (a Python loop would unroll all W
+    # days into the kernel, so tracing and compiling grew with W). A day slot in
+    # which no agent has an active observation is an exact no-op (every update
+    # above is gated to zero), and the buffers fill from the end, so the loop
+    # starts at the first slot that holds an observation: early in a run most of
+    # the window is still empty.
+    used = (obs_mask > 0).any(axis=0) | relay_L_days | relay_phi_days  # (W,)
+    first = jnp.where(used.any(), jnp.argmax(used), W).astype(jnp.int32)
+    mu, Sigma = jax.lax.fori_loop(
+        first, jnp.int32(W), _fold_day, (prior_mu, prior_Sigma))
 
     # Symmetrise Σ for numerical safety (rank-1 updates preserve symmetry
     # in exact arithmetic; float rounding can drift).
@@ -661,15 +708,15 @@ def window_step(
     return new_state
 
 
-# JIT-compiled smoother (the per-day hot path). ``window_step`` is eager
-# ``jax.numpy`` with Python loops over the W-day window and the Laplace/VB
-# iterations. At N=2000 that is hundreds of individually-dispatched tiny ops
-# per day. ``jax.jit`` fuses them into one compiled kernel: identical math (same
-# operations, same float32 precision), just compiled. The static args are the
-# ones that set loop counts / branch structure / output shape; they are constant
-# within a run, so this compiles once (on the first day past the window) and is
-# reused for every later day and every sweep experiment (same N/W/R). The
-# remaining float/array args stay traced (no recompile when their values change).
+# JIT-compiled smoother (the per-day hot path). ``window_step`` is
+# ``jax.numpy`` with a Python loop over the Laplace/VB iterations and a
+# ``lax.fori_loop`` over the W-day window, so the kernel's size and its compile
+# time do not grow with W. ``jax.jit`` fuses the per-day work into one compiled
+# kernel. The static args are the ones that set loop counts / branch structure /
+# output shape; they are constant within a run, so this compiles once (on the
+# first day) and is reused for every later day and every sweep experiment (same
+# N/W/R). The remaining float/array args stay traced (no recompile when their
+# values change).
 window_step_jit = jax.jit(
     window_step,
     static_argnames=(

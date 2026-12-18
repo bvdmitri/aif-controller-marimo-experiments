@@ -86,3 +86,36 @@ def test_congested_route_penalised():
         signalised=SIGNALISED,
     )
     assert float(jnp.mean(P[:, 0])) > 0.95
+
+
+def test_realtime_rechoice_of_selected_rows_matches_full_population():
+    """The real-time re-choice evaluates only the departing travellers (padded
+    rows repeat one of them); their probabilities equal those of a fusion and
+    choice over the whole population."""
+    import numpy as np
+
+    from aif_traffic.inference.filter import VariationalState
+    from aif_traffic.inference.population import _fuse_queue_now, _rechoose_rows
+
+    N = 10
+    base = _state(N=N, L_A=20.0, L_B=5.0)
+    rng = np.random.default_rng(2)
+    state = VariationalState(
+        mu=base.mu + jnp.asarray(rng.normal(0.0, 1.0, base.mu.shape), dtype=base.mu.dtype),
+        scale_tril=base.scale_tril,
+    )
+    rows = np.array([1, 4, 7, 1, 1, 1, 1, 1], dtype=np.int32)  # 3 travellers, padded
+    L_now = jnp.asarray([60.0, 25.0])
+    R_var = jnp.full(N, 9.0)
+    per_agent = dict(sigma_obs=jnp.full(N, 5.0), sigma_pref=jnp.full(N, 4.0),
+                     gamma=jnp.linspace(0.5, 2.0, N))
+    common = dict(risk_weight=1.0, info_gain_weight=1.0,
+                  signalised=jnp.asarray([1.0, 0.0]), phi_lo=0.1, phi_hi=0.9)
+
+    sub = _rechoose_rows(state, rows, L_now, R_var, per_agent["sigma_obs"],
+                         per_agent["sigma_pref"], per_agent["gamma"],
+                         common["risk_weight"], common["info_gain_weight"],
+                         common["signalised"], common["phi_lo"], common["phi_hi"])
+    fused = _fuse_queue_now(state, L_now, R_var, jnp.ones(N))
+    full = efe_route_probabilities(state=fused, **per_agent, **common)
+    np.testing.assert_allclose(np.asarray(sub), np.asarray(full)[rows], rtol=1e-6)

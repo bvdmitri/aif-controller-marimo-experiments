@@ -591,3 +591,57 @@ def test_perturbing_one_agent_does_not_affect_others():
 # transiently at route-choice time (see tests/test_belief_informing.py and
 # inference/population.py), never into this smoother, so there are no
 # belief-broadcast folds to test here.
+
+
+def test_one_hot_kalman_update_matches_general_update():
+    """``_kalman_one_obs_at`` (direct observation of one latent) is
+    ``_kalman_one_obs`` with a one-hot ``H``, bit for bit."""
+    import numpy as np
+
+    from aif_traffic.inference.filter import _kalman_one_obs, _kalman_one_obs_at
+
+    rng = np.random.default_rng(0)
+    N, R, D = 5, 2, 4
+    A = rng.normal(size=(N, R, D, D))
+    Sigma = jnp.asarray(A @ np.swapaxes(A, -1, -2) + np.eye(D), dtype=jnp.float32)
+    mu = jnp.asarray(rng.normal(size=(N, R, D)), dtype=jnp.float32)
+    innov = jnp.asarray(rng.normal(size=(N, R)), dtype=jnp.float32)
+    R_var = jnp.asarray(rng.uniform(0.5, 2.0, size=(N, R)), dtype=jnp.float32)
+    active = jnp.asarray(rng.integers(0, 2, size=(N, R)), dtype=jnp.float32)
+    for idx in (L_IDX, PHI_IDX):
+        H = jnp.zeros((N, R, D)).at[..., idx].set(1.0)
+        general = _kalman_one_obs(mu, Sigma, H, innov, R_var, active)
+        one_hot = _kalman_one_obs_at(mu, Sigma, idx, innov, R_var, active)
+        for x, y in zip(general, one_hot):
+            np.testing.assert_array_equal(np.asarray(x), np.asarray(y))
+
+
+@pytest.mark.parametrize("learn", [False, True])
+def test_leading_empty_window_slots_change_nothing(learn):
+    """Early in a run the window's first slots are still empty. The smoother
+    skips them, and the posterior equals that of the shorter, full window."""
+    import numpy as np
+
+    kw = _full_window_kwargs(learn_obs_noise=learn)
+    pad = 3
+
+    def _pad(x, value):
+        widths = [(0, 0)] * (x.ndim - 1) + [(pad, 0)]
+        return jnp.pad(x, widths, constant_values=value)
+
+    padded = dict(kw, W=kw["W"] + pad)
+    for name, value in (
+        ("route_chosen_window", 0), ("y_tt_window", 0.0), ("sigma_tt_window", 1.0),
+        ("y_L_window", 0.0), ("sigma_L_window", 1.0), ("y_phi_window", 0.0),
+        ("sigma_phi_window", 1.0), ("obs_mask", 0.0),
+        ("y_extra_L_window", 0.0), ("sigma_extra_L_window", 1.0),
+        ("mask_extra_L_window", 0.0), ("y_extra_phi_window", 0.0),
+        ("sigma_extra_phi_window", 1.0), ("mask_extra_phi_window", 0.0),
+    ):
+        padded[name] = _pad(kw[name], value)
+
+    short, _ = window_step_jit(**kw)
+    long, _ = window_step_jit(**padded)
+    np.testing.assert_allclose(np.asarray(long.mu), np.asarray(short.mu), rtol=1e-6)
+    np.testing.assert_allclose(np.asarray(long.scale_tril),
+                               np.asarray(short.scale_tril), rtol=1e-6, atol=1e-6)

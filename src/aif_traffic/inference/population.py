@@ -34,7 +34,11 @@ import numpy as np
 from ..demand import DemandProfile
 from ..parameters import CohortSpec, EFEParams, PopulationParams, SignalParams, SimParams
 from ..utils import smooth_profile
-from .efe import _predictive_moments_jit, efe_route_probabilities_jit
+from .efe import (
+    _predictive_moments_jit,
+    efe_route_probabilities,
+    efe_route_probabilities_jit,
+)
 from .filter import (
     C_IDX,
     CohortPriors,
@@ -441,31 +445,36 @@ class Population:
         sel = (self.departure_time == k) & mask
         if not sel.any():
             return 0
-        fused = _fuse_queue_now_jit(
-            self.state,
-            jnp.asarray(np.asarray(L_now, dtype=float)),
-            jnp.asarray(np.maximum(self.sigma_L_obs, 1e-3) ** 2),
-            jnp.asarray(sel.astype(float)),
-        )
-        P = np.asarray(efe_route_probabilities_jit(
-            state=fused,
-            sigma_obs=jnp.asarray(self.sigma_obs),
-            sigma_pref=jnp.asarray(self.sigma_pref),
-            gamma=jnp.asarray(self.gamma),
-            risk_weight=efe.risk_weight,
-            info_gain_weight=efe.info_gain_weight,
-            signalised=self.signalised_route,
-            phi_lo=self.phi_lo,
-            phi_hi=self.phi_hi,
-        ))
+        # Only the travellers departing in this interval re-choose, so only they
+        # are evaluated (both steps act per traveller), in one compiled call.
+        # The batch is padded to a power of two by repeating the first
+        # traveller, so that only a few kernel shapes are ever compiled; the
+        # padded rows are dropped.
+        idx = np.flatnonzero(sel)
+        n = idx.size
+        batch = max(8, 1 << (n - 1).bit_length())
+        rows = np.concatenate([idx, np.full(batch - n, idx[0])]).astype(np.int32)
+        consts = getattr(self, "_rt_consts", None)
+        if consts is None:  # per-traveller constants, sent to the device once
+            consts = self._rt_consts = (
+                jnp.asarray(np.maximum(self.sigma_L_obs, 1e-3) ** 2),
+                jnp.asarray(self.sigma_obs),
+                jnp.asarray(self.sigma_pref),
+                jnp.asarray(self.gamma),
+            )
+        P = np.asarray(_rechoose_rows_jit(
+            self.state, rows, np.asarray(L_now, dtype=float), *consts,
+            efe.risk_weight, efe.info_gain_weight,
+            self.signalised_route, self.phi_lo, self.phi_hi,
+        ))[:n]
         cdf = np.cumsum(P, axis=-1)
-        new_choice = (self._last_u >= cdf[..., :-1]).sum(axis=-1).astype(int)
-        old_alpha = int((self.last_choice[sel] == 0).sum())
-        self.last_choice[sel] = new_choice[sel]
+        new_choice = (self._last_u[idx] >= cdf[..., :-1]).sum(axis=-1).astype(int)
+        old_alpha = int((self.last_choice[idx] == 0).sum())
+        self.last_choice[idx] = new_choice
         last_P_alpha = np.array(self.last_P_alpha, dtype=float)  # jax view is read-only
-        last_P_alpha[sel] = P[sel, 0]
+        last_P_alpha[idx] = P[:, 0]
         self.last_P_alpha = last_P_alpha
-        return int((new_choice[sel] == 0).sum()) - old_alpha
+        return int((new_choice == 0).sum()) - old_alpha
 
     def aggregate_route_share(self, smooth_window: int = 13) -> np.ndarray:
         """Empirical P_alpha(t) over departure intervals, smoothed for low-N bins."""
@@ -685,7 +694,21 @@ def _fuse_queue_now(
     return VariationalState(mu=mu, scale_tril=jnp.linalg.cholesky(Sigma))
 
 
-_fuse_queue_now_jit = jax.jit(_fuse_queue_now)
+def _rechoose_rows(state, rows, L_now, R_var, sigma_obs, sigma_pref, gamma,
+                   risk_weight, info_gain_weight, signalised, phi_lo, phi_hi):
+    """Route probabilities ``(len(rows), R)`` of the travellers ``rows`` after
+    fusing the live queue reading ``L_now`` into their posterior."""
+    sub = VariationalState(mu=state.mu[rows], scale_tril=state.scale_tril[rows])
+    fused = _fuse_queue_now(sub, L_now, R_var[rows], jnp.ones(rows.shape[0]))
+    return efe_route_probabilities(
+        state=fused, sigma_obs=sigma_obs[rows], sigma_pref=sigma_pref[rows],
+        gamma=gamma[rows], risk_weight=risk_weight,
+        info_gain_weight=info_gain_weight, signalised=signalised,
+        phi_lo=phi_lo, phi_hi=phi_hi,
+    )
+
+
+_rechoose_rows_jit = jax.jit(_rechoose_rows)
 
 
 def build_population(
