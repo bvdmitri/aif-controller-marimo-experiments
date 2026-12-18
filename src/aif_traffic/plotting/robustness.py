@@ -201,7 +201,6 @@ def animate_demand_levels(steps_by_label, out_path, *, figsize=(9.0, 3.2),
     from pathlib import Path  # noqa: PLC0415
 
     import pandas as pd  # noqa: PLC0415
-    from matplotlib.animation import FuncAnimation, PillowWriter  # noqa: PLC0415
 
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -215,23 +214,30 @@ def animate_demand_levels(steps_by_label, out_path, *, figsize=(9.0, 3.2),
               (r"flow on $\beta$ [veh/h]", "Q_beta", q_max),
               (r"green split $\phi_2$", "phi2", 1.0))
 
-    def draw(day: int) -> None:
-        for ax, (ylabel, col, ymax) in zip(axes, panels):
-            ax.clear()
-            for lab, st in steps.items():
-                d = st[st["day"] == day].sort_values("tau")
-                ax.plot(d["tau"], d[col], color=demand_colour(lab), lw=1.6,
-                        label=str(lab))
-            ax.set_xlim(0, t_max)
-            ax.set_ylim(0, ymax)
-            ax.set_ylabel(ylabel)
-            ax.set_xlabel("time of day [min]")
-            ax.grid(alpha=0.25)
-        axes[2].legend(loc="upper right", frameon=False, fontsize=8)
-        fig.suptitle(f"Day {day}", fontsize=10)
-        fig.tight_layout()
+    # Built once; each frame only moves the lines and the title.
+    by_day = {lab: {day: d.sort_values("tau") for day, d in st.groupby("day")}
+              for lab, st in steps.items()}
+    lines = []
+    for ax, (ylabel, col, ymax) in zip(axes, panels):
+        for lab in steps:
+            (ln,) = ax.plot([], [], color=demand_colour(lab), lw=1.6, label=str(lab))
+            lines.append((ln, lab, col))
+        ax.set_xlim(0, t_max)
+        ax.set_ylim(0, ymax)
+        ax.set_ylabel(ylabel)
+        ax.set_xlabel("time of day [min]")
+        ax.grid(alpha=0.25)
+    axes[2].legend(loc="upper right", frameon=False, fontsize=8)
+    suptitle = fig.suptitle(f"Day {days[0]}", fontsize=10)
+    from .animation import settle_layout, write_gif  # noqa: PLC0415
 
-    anim = FuncAnimation(fig, draw, frames=days, interval=1000 / max(fps, 1))
-    anim.save(out_path, writer=PillowWriter(fps=fps), dpi=110)
-    plt.close(fig)
-    return out_path
+    settle_layout(fig)
+
+    def draw(day: int) -> None:
+        for ln, lab, col in lines:
+            d = by_day[lab][day]
+            ln.set_data(d["tau"], d[col])
+        suptitle.set_text(f"Day {day}")
+
+    return write_gif(fig, days, draw, out_path, fps=fps,
+                     moving=[ln for ln, _, _ in lines] + [suptitle])

@@ -245,29 +245,36 @@ def animate_information_settings(
     f_max = float(max(allst["Q_alpha"].max(), allst["Q_beta"].max(), 1.0)) * 1.05
     t_max = float(allst["tau"].max())
     fig, (ax_a, ax_b) = plt.subplots(1, 2, figsize=figsize, sharey=True)
+    # Built once; each frame only moves the lines and the title.
+    by_day = {s: {day: d.sort_values("tau") for day, d in st.groupby("day")}
+              for s, st in steps.items()}
+    lines = []
+    for ax, col, title in ((ax_a, "Q_alpha", r"flow on the intersection route $\alpha$"),
+                           (ax_b, "Q_beta", r"flow on the bypass $\beta$")):
+        for s in steps:
+            (ln,) = ax.plot([], [], color=comm_colour(s), ls=comm_linestyle(s),
+                            lw=2.0 if s == "BL" else 1.5, label=s)
+            lines.append((ln, s, col))
+        ax.set_xlim(0, t_max)
+        ax.set_ylim(0, f_max)
+        ax.set_title(title, fontsize=9)
+        ax.set_xlabel("time of day [min]")
+        ax.grid(alpha=0.25)
+    ax_a.set_ylabel("route flow [veh/h]")
+    ax_a.legend(loc="upper right", frameon=False, fontsize=8, ncol=3)
+    suptitle = fig.suptitle(f"Day {days[0]}", fontsize=10)
+    from .animation import settle_layout, write_gif  # noqa: PLC0415
+
+    settle_layout(fig)
 
     def draw(day: int) -> None:
-        for ax, col, title in ((ax_a, "Q_alpha", r"flow on the intersection route $\alpha$"),
-                               (ax_b, "Q_beta", r"flow on the bypass $\beta$")):
-            ax.clear()
-            for s, st in steps.items():
-                d = st[st["day"] == day].sort_values("tau")
-                ax.plot(d["tau"], d[col], color=comm_colour(s), ls=comm_linestyle(s),
-                        lw=2.0 if s == "BL" else 1.5, label=s)
-            ax.set_xlim(0, t_max)
-            ax.set_ylim(0, f_max)
-            ax.set_title(title, fontsize=9)
-            ax.set_xlabel("time of day [min]")
-            ax.grid(alpha=0.25)
-        ax_a.set_ylabel("route flow [veh/h]")
-        ax_a.legend(loc="upper right", frameon=False, fontsize=8, ncol=3)
-        fig.suptitle(f"Day {day}", fontsize=10)
-        fig.tight_layout()
+        for ln, s, col in lines:
+            d = by_day[s][day]
+            ln.set_data(d["tau"], d[col])
+        suptitle.set_text(f"Day {day}")
 
-    anim = FuncAnimation(fig, draw, frames=days, interval=1000 / max(fps, 1))
-    anim.save(out_path, writer=PillowWriter(fps=fps), dpi=110)
-    plt.close(fig)
-    return out_path
+    return write_gif(fig, days, draw, out_path, fps=fps,
+                     moving=[ln for ln, _, _ in lines] + [suptitle])
 
 
 def plot_information_day(results_by_setting: dict, params, *, day: int | None = None,

@@ -218,6 +218,13 @@ if the proxy in front of the server sends one; no IP addresses are recorded. The
 `docker compose logs` with the prefix `[usage]` and are appended to `usage-logs/usage-YYYY-MM.jsonl`;
 `python3 scripts/usage_summary.py usage-logs/` prints sessions and runs per day.
 
+Every run and every animation is saved in `outputs/run_cache/`, keyed by its full settings, so the
+same settings load in about a second, for every visitor. The runs with a page's default settings,
+and their animations, are kept in `outputs/run_cache/pinned/` for good (about 130 MB for all four
+notebooks). The other entries are capped at `AIF_RUN_CACHE_MB` megabytes (1000 by default; set in
+`docker-compose.yml`), the least recently used removed first. The cache lives inside the container,
+so a rebuild starts it afresh with the new code.
+
 ## Tests
 
 ```bash

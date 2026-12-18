@@ -19,7 +19,10 @@ def _():
     from aif_traffic.usage_log import usage_log
 
     usage = usage_log("03_varying_demand")
-    return mo, usage
+    # Settings this page opened with (its defaults), by run cell; filled on
+    # page load, used to keep the default runs in the cache for good.
+    page_defaults = {}
+    return mo, page_defaults, usage
 
 
 @app.cell
@@ -61,11 +64,11 @@ def _():
     from aif_traffic.demand_sweep import paper_demand_table
     from aif_traffic.explainers import model_in_brief
     from aif_traffic.notebook_io import (
+        cached_gif,
         cached_run,
+        same_as_on_open,
         figure_block,
         figure_image,
-        is_deployed,
-        outputs_dir,
         sweep_progress_bar,
         table_block,
     )
@@ -95,16 +98,16 @@ def _():
         Params,
         SimParams,
         animate_demand_levels,
+        cached_gif,
         cached_run,
+        same_as_on_open,
         demand_scale_of,
         figure_block,
         figure_image,
         figure_placeholder,
-        is_deployed,
         model_in_brief,
         nc,
         network_color_max,
-        outputs_dir,
         paper_demand_table,
         plot_across_day_by_demand,
         plot_demand_levels,
@@ -240,14 +243,18 @@ def _(
     DemandParams,
     base_params,
     cached_run,
+    page_defaults,
     demand_scale_of,
     levels,
     replace,
     run_btn,
     run_experiment,
+    same_as_on_open,
     sweep_progress_bar,
     usage,
 ):
+    # The default settings (those the page opened with) stay in the cache.
+    _pin = same_as_on_open(page_defaults, "exp3", base_params)
     if not run_btn.value or not levels:
         results_by_demand = None
     else:
@@ -276,11 +283,13 @@ def _(
                     "exp3_" + _lab, (_p, _seed),
                     lambda _p=_p, _tick=_tick: run_experiment(
                         _p, seeds=[_seed], on_step=_tick),
+                    pin=_pin,
                 )
                 # A level loaded from disk simulated no days: fill its share.
                 for _ in range(int(_p.sim.burn_in) + int(_p.sim.days) - _done[0]):
                     _bar.update()
-    return (results_by_demand,)
+    default_run = _pin
+    return default_run, results_by_demand
 
 
 @app.cell
@@ -380,11 +389,11 @@ def _(
 @app.cell
 def _(
     animate_demand_levels,
+    cached_gif,
+    default_run,
     figure_block,
-    is_deployed,
     level_sel,
     mo,
-    outputs_dir,
     results_by_demand,
 ):
     _FIGSIZE = (9.0, 3.0)   # frame: width, height in inches
@@ -392,20 +401,19 @@ def _(
 
     if results_by_demand is None:
         _body = mo.md("_The animation appears after **Run experiment**._")
-    elif is_deployed():
-        _body = mo.md("_The animation is rendered when you run the notebook on "
-                      "your own computer._")
     else:
         if level_sel.value == "All":
             _keep = list(results_by_demand)
         else:
             _keep = [_l for _l in ("1.0x", level_sel.value)
                      if _l in results_by_demand]
-        _p = animate_demand_levels(
-            {k: results_by_demand[k].step for k in _keep},
-            outputs_dir() / "demand_levels.gif", figsize=_FIGSIZE)
+        _steps = {k: results_by_demand[k].step for k in _keep}
+        _gif = cached_gif(
+            "demand_levels", (_steps, _FIGSIZE),
+            lambda _out: animate_demand_levels(_steps, _out, figsize=_FIGSIZE),
+            pin=default_run)
         _body = figure_block("animate_demand_levels",
-                             mo.image(_p.read_bytes(), width=_WIDTH))
+                             mo.image(_gif, width=_WIDTH))
     mo.vstack([
         mo.md("### 3. Watch it happen: the levels day by day"),
         level_sel,

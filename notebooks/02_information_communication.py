@@ -20,7 +20,10 @@ def _():
     from aif_traffic.usage_log import usage_log
 
     usage = usage_log("02_information_communication")
-    return mo, usage
+    # Settings this page opened with (its defaults), by run cell; filled on
+    # page load, used to keep the default runs in the cache for good.
+    page_defaults = {}
+    return mo, page_defaults, usage
 
 
 @app.cell
@@ -71,10 +74,10 @@ def _():
         run_information_data,
     )
     from aif_traffic.notebook_io import (
+        cached_gif,
         cached_run,
+        same_as_on_open,
         figure_block,
-        is_deployed,
-        outputs_dir,
         sweep_progress_bar,
         table_block,
     )
@@ -109,14 +112,14 @@ def _():
         SimParams,
         SimpleNamespace,
         belief_table,
+        cached_gif,
         cached_run,
+        same_as_on_open,
         comm_colour,
         comm_label,
         figure_block,
         figure_placeholder,
-        is_deployed,
         nc,
-        outputs_dir,
         paper_information_data,
         plot_information_beliefs,
         plot_information_cost,
@@ -268,11 +271,15 @@ def _(
     ObservationSignal,
     base_params,
     cached_run,
+    page_defaults,
     run_btn,
     run_experiment,
+    same_as_on_open,
     sweep_progress_bar,
     usage,
 ):
+    # The default settings (those the page opened with) stay in the cache.
+    _pin = same_as_on_open(page_defaults, "exp2", base_params)
     if not run_btn.value:
         results_by_setting = None
     else:
@@ -305,8 +312,10 @@ def _(
                     lambda _p=_p: run_experiment(
                         _p, seeds=[_seed], on_step=_bar.update,
                         snapshot_days=range(int(_p.sim.days))),
+                    pin=_pin,
                 )
-    return (results_by_setting,)
+    default_run = _pin
+    return default_run, results_by_setting
 
 
 @app.cell
@@ -495,10 +504,10 @@ def _(SETTINGS, comm_label, mo):
 
 @app.cell
 def _(
+    cached_gif,
+    default_run,
     figure_block,
-    is_deployed,
     mo,
-    outputs_dir,
     pair_sel,
     results_by_setting,
 ):
@@ -509,17 +518,16 @@ def _(
 
     if results_by_setting is None:
         _body = mo.md("_The animation appears after **Run experiment**._")
-    elif is_deployed():
-        _body = mo.md("_The animation is rendered when you run the notebook on "
-                      "your own computer._")
     else:
         _keep = (list(results_by_setting) if pair_sel.value == "All"
                  else ["BL", pair_sel.value])
-        _p = animate_information_settings(
-            {k: results_by_setting[k].step for k in _keep},
-            outputs_dir() / "info_settings.gif", figsize=_FIGSIZE)
+        _steps = {k: results_by_setting[k].step for k in _keep}
+        _gif = cached_gif(
+            "info_settings", (_steps, _FIGSIZE),
+            lambda _out: animate_information_settings(_steps, _out, figsize=_FIGSIZE),
+            pin=default_run)
         _body = figure_block("animate_information_settings",
-                             mo.image(_p.read_bytes(), width=_WIDTH))
+                             mo.image(_gif, width=_WIDTH))
     mo.vstack([
         mo.md("#### Watch it happen: the settings day by day"),
         pair_sel,

@@ -24,6 +24,9 @@ services:
       - "2719:2718"
     environment:
       AIF_USAGE_DIR: /app/usage-logs
+      # Cap, in MB, on the saved runs and animations other than the defaults
+      # (outputs/run_cache/ inside the container; the defaults are never removed).
+      AIF_RUN_CACHE_MB: "1000"
     volumes:
       - ./usage-logs:/app/usage-logs
     logging:

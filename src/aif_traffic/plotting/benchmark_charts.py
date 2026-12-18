@@ -13,7 +13,6 @@ from types import SimpleNamespace
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from matplotlib.animation import FuncAnimation, PillowWriter
 from matplotlib.patches import Patch
 from matplotlib.ticker import FixedLocator, MultipleLocator, NullLocator, ScalarFormatter
 
@@ -190,28 +189,35 @@ def animate_benchmark_queues(steps_by_ctrl: dict, out_path, *, figsize=(9.0, 3.4
     y6 = float(max(allst["L6"].max(), 1.0)) * 1.05
     t_max = float(allst["tau"].max())
     fig, axes = plt.subplots(1, 2, figsize=figsize)
+    # Built once; each frame only moves the lines and the title.
+    by_day = {c: {day: d.sort_values("tau") for day, d in st.groupby("day")}
+              for c, st in steps.items()}
+    lines = []
+    for ax, col, ymax, title in ((axes[0], "L2", y2, r"queue $L_2$ (A–B)"),
+                                 (axes[1], "L6", y6, r"queue $L_6$ (C–D)")):
+        for c in steps:
+            (ln,) = ax.plot([], [], **_style(c))
+            lines.append((ln, c, col))
+        ax.set_xlim(0, t_max)
+        ax.set_ylim(0, ymax)
+        ax.set_title(title, fontsize=9)
+        ax.set_xlabel("time of day [min]")
+        ax.set_ylabel("queue [veh]")
+        ax.grid(alpha=0.25)
+    axes[0].legend(loc="upper right", frameon=False, fontsize=8, ncol=2)
+    suptitle = fig.suptitle(f"Day {days[0]}", fontsize=10)
+    from .animation import settle_layout, write_gif  # noqa: PLC0415
+
+    settle_layout(fig)
 
     def draw(day: int) -> None:
-        for ax, col, ymax, title in ((axes[0], "L2", y2, r"queue $L_2$ (A–B)"),
-                                     (axes[1], "L6", y6, r"queue $L_6$ (C–D)")):
-            ax.clear()
-            for c, st in steps.items():
-                d = st[st["day"] == day].sort_values("tau")
-                ax.plot(d["tau"], d[col], **_style(c))
-            ax.set_xlim(0, t_max)
-            ax.set_ylim(0, ymax)
-            ax.set_title(title, fontsize=9)
-            ax.set_xlabel("time of day [min]")
-            ax.set_ylabel("queue [veh]")
-            ax.grid(alpha=0.25)
-        axes[0].legend(loc="upper right", frameon=False, fontsize=8, ncol=2)
-        fig.suptitle(f"Day {day}", fontsize=10)
-        fig.tight_layout()
+        for ln, c, col in lines:
+            d = by_day[c][day]
+            ln.set_data(d["tau"], d[col])
+        suptitle.set_text(f"Day {day}")
 
-    anim = FuncAnimation(fig, draw, frames=days, interval=1000 / max(fps, 1))
-    anim.save(out_path, writer=PillowWriter(fps=fps), dpi=110)
-    plt.close(fig)
-    return out_path
+    return write_gif(fig, days, draw, out_path, fps=fps,
+                     moving=[ln for ln, _, _ in lines] + [suptitle])
 
 
 def plot_benchmark_day(results_by_ctrl: dict, *, day: int | None = None,

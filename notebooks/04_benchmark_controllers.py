@@ -19,7 +19,10 @@ def _():
     from aif_traffic.usage_log import usage_log
 
     usage = usage_log("04_benchmark_controllers")
-    return mo, usage
+    # Settings this page opened with (its defaults), by run cell; filled on
+    # page load, used to keep the default runs in the cache for good.
+    page_defaults = {}
+    return mo, page_defaults, usage
 
 
 @app.cell
@@ -76,10 +79,11 @@ def _():
     )
     from aif_traffic.explainers import model_in_brief
     from aif_traffic.notebook_io import (
+        cached_gif,
         cached_run,
+        same_as_on_open,
         figure_block,
         is_deployed,
-        outputs_dir,
         sweep_progress_bar,
         table_block,
     )
@@ -124,7 +128,9 @@ def _():
         SimParams,
         animate_benchmark_queues,
         benchmark_specs,
+        cached_gif,
         cached_run,
+        same_as_on_open,
         controller_colour,
         controller_label,
         controller_summary,
@@ -134,7 +140,6 @@ def _():
         max_search_runs,
         model_in_brief,
         nc,
-        outputs_dir,
         paper_benchmark_data,
         paper_benchmark_tables,
         plan_costs,
@@ -353,17 +358,25 @@ def _(
 
 @app.cell
 def _(
+    ROSTER,
     base_sim,
     cached_run,
     controllers,
     demand_scale,
     make_params,
+    page_defaults,
     run_btn,
     run_experiment,
+    same_as_on_open,
     specs_for,
     sweep_progress_bar,
     usage,
 ):
+    # The default settings (those the page opened with) stay in the cache:
+    # every controller's parameters at the chosen demand.
+    _pin = same_as_on_open(page_defaults, "exp4", [
+        make_params(_s, float(demand_scale.value))
+        for _s in specs_for(ROSTER).values()])
     if not run_btn.value or not controllers.value:
         results_by_ctrl = None
     else:
@@ -390,11 +403,13 @@ def _(
                     "exp4_" + _name, (_p, _seed),
                     lambda _p=_p, _tick=_tick: run_experiment(
                         _p, seeds=[_seed], on_step=_tick),
+                    pin=_pin,
                 )
                 # A controller loaded from disk simulated no days: fill its share.
                 for _ in range(int(_p.sim.burn_in) + int(_p.sim.days) - _done[0]):
                     _bar.update()
-    return (results_by_ctrl,)
+    default_run = _pin
+    return default_run, results_by_ctrl
 
 
 @app.cell
@@ -630,11 +645,11 @@ def _(controller_label, mo, results_by_ctrl):
 @app.cell
 def _(
     animate_benchmark_queues,
+    cached_gif,
     ctrl_cmp,
+    default_run,
     figure_block,
-    is_deployed,
     mo,
-    outputs_dir,
     results_by_ctrl,
 ):
     _FIGSIZE = (9.0, 3.4)   # frame: width, height in inches
@@ -642,17 +657,16 @@ def _(
 
     if results_by_ctrl is None:
         _body = mo.md("_The animation appears after **Run experiment**._")
-    elif is_deployed():
-        _body = mo.md("_The animation is rendered when you run the notebook on "
-                      "your own computer._")
     else:
         _keep = (list(results_by_ctrl) if ctrl_cmp.value == "All"
                  else [k for k in ("aif", ctrl_cmp.value) if k in results_by_ctrl])
-        _p = animate_benchmark_queues(
-            {k: results_by_ctrl[k].step for k in _keep},
-            outputs_dir() / "benchmark_queues.gif", figsize=_FIGSIZE)
+        _steps = {k: results_by_ctrl[k].step for k in _keep}
+        _gif = cached_gif(
+            "benchmark_queues", (_steps, _FIGSIZE),
+            lambda _out: animate_benchmark_queues(_steps, _out, figsize=_FIGSIZE),
+            pin=default_run)
         _body = figure_block("animate_benchmark_queues",
-                             mo.image(_p.read_bytes(), width=_WIDTH))
+                             mo.image(_gif, width=_WIDTH))
     mo.vstack([
         mo.md("### 6. Watch it happen: the controllers day by day"),
         ctrl_cmp,

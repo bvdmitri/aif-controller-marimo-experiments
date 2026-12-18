@@ -20,7 +20,10 @@ def _():
     from aif_traffic.usage_log import usage_log
 
     usage = usage_log("01_coordination_mechanism")
-    return mo, usage
+    # Settings this page opened with (its defaults), by run cell; filled on
+    # page load, used to keep the default runs in the cache for good.
+    page_defaults = {}
+    return mo, page_defaults, usage
 
 
 @app.cell
@@ -63,11 +66,11 @@ def _():
 
     from aif_traffic import notebook_controls as nc
     from aif_traffic.notebook_io import (
+        cached_gif,
         cached_run,
+        same_as_on_open,
         figure_block,
         figure_image,
-        is_deployed,
-        outputs_dir,
         table_block,
     )
     from aif_traffic.parameters import (
@@ -101,13 +104,13 @@ def _():
         animate_days,
         animate_network_state,
         animate_route_flows,
+        cached_gif,
         cached_run,
+        same_as_on_open,
         figure_block,
         figure_image,
         figure_placeholder,
-        is_deployed,
         nc,
-        outputs_dir,
         plot_co_adaptation,
         plot_demand_profile,
         plot_green_split_heatmap,
@@ -220,10 +223,12 @@ def _(
     mo,
     noise_regime,
     omega,
+    page_defaults,
     phi_grid,
     replace,
     run_btn,
     run_experiment,
+    same_as_on_open,
     seed,
     sigma_pref,
     stationary,
@@ -232,39 +237,43 @@ def _(
     usage,
     warmup,
 ):
+    spec = AIFControllerSpec(
+        control_interval_min=int(control_interval.value),
+        horizon_min=int(control_interval.value),
+        gamma=float(gamma.value),
+        omega=float(omega.value),
+        sigma_pref=float(sigma_pref.value),
+        phi_grid_size=int(phi_grid.value),
+        controller_window_size=int(controller_window.value),
+    )
+    base_d = DemandParams()
+    scale = float(demand_scale.value)
+    demand = replace(
+        base_d,
+        d_AB_max=base_d.d_AB_max * scale,
+        d_CD_max=base_d.d_CD_max * scale,
+    )
+    # The controller and travellers co-adapt through the shared network with
+    # no controller->traveller signal here (that is Experiment 3).
+    _params = replace(
+        Params(),
+        sim=replace(SimParams(), days=int(days.value), seed=int(seed.value),
+                    burn_in=int(warmup.value), dt_min=int(time_step.value)),
+        controller=spec,
+        demand=demand,
+    ).with_window_size(int(traveller_window.value)).with_learn_obs_noise(
+        bool(learn_noise.value)
+    ).with_stationary(bool(stationary.value)).with_noise_regime(
+        noise_regime.value
+    ).with_bypass_capacity_scale(float(bypass_capacity_scale.value))
+    # The default settings (those the page opened with) stay in the cache.
+    _pin = same_as_on_open(page_defaults, "exp1", (_params, int(seed.value)))
+
     if not run_btn.value:
         params = None
         results = None
     else:
-        spec = AIFControllerSpec(
-            control_interval_min=int(control_interval.value),
-            horizon_min=int(control_interval.value),
-            gamma=float(gamma.value),
-            omega=float(omega.value),
-            sigma_pref=float(sigma_pref.value),
-            phi_grid_size=int(phi_grid.value),
-            controller_window_size=int(controller_window.value),
-        )
-        base_d = DemandParams()
-        scale = float(demand_scale.value)
-        demand = replace(
-            base_d,
-            d_AB_max=base_d.d_AB_max * scale,
-            d_CD_max=base_d.d_CD_max * scale,
-        )
-        # The controller and travellers co-adapt through the shared network with
-        # no controller->traveller signal here (that is Experiment 3).
-        params = replace(
-            Params(),
-            sim=replace(SimParams(), days=int(days.value), seed=int(seed.value),
-                        burn_in=int(warmup.value), dt_min=int(time_step.value)),
-            controller=spec,
-            demand=demand,
-        ).with_window_size(int(traveller_window.value)).with_learn_obs_noise(
-            bool(learn_noise.value)
-        ).with_stationary(bool(stationary.value)).with_noise_regime(
-            noise_regime.value
-        ).with_bypass_capacity_scale(float(bypass_capacity_scale.value))
+        params = _params
         # Snapshot every day so the belief-vs-realised charts have the per-agent
         # posterior on the days they overlay.
         with usage.run("experiment", demand=scale, days=int(days.value),
@@ -279,8 +288,10 @@ def _(
                     progress=mo.status.progress_bar,
                     snapshot_days=range(int(days.value)),
                 ),
+                pin=_pin,
             )
-    return params, results
+    default_run = _pin
+    return default_run, params, results
 
 
 @app.cell
@@ -326,32 +337,32 @@ def _(figure_block, figure_placeholder, mo, plot_co_adaptation, results):
 def _(
     animate_days,
     animate_route_flows,
+    cached_gif,
+    default_run,
     figure_block,
-    is_deployed,
     mo,
-    outputs_dir,
     results,
 ):
-    # Day-by-day animations, rendered automatically after a run (about half a
-    # minute); the public server skips them to save time.
+    # Day-by-day animations, rendered automatically after a run (a few seconds
+    # each) and saved with the run cache, so the same run shows them at once.
     if results is None:
         _body = mo.md("_The animations appear here after a run._")
-    elif is_deployed():
-        _body = mo.md("_The animations are rendered when you run the notebook "
-                      "on your own computer._")
     else:
-        _p1 = animate_days(
-            results.step, outputs_dir() / "aif_controller_days.gif",
-            figsize=(6.4, 2.4),   # frame width, height in inches: lower height = less tall
-            panel_aspect=0.65,    # each panel's height / width: 1 = square, smaller = flatter
-        )
-        _p2 = animate_route_flows(
-            results.step, outputs_dir() / "aif_traveller_days.gif",
-            figsize=(5.2, 2.4),   # frame width, height in inches
-        )
+        _SIZE1 = (6.4, 2.4)   # frame width, height in inches: lower height = less tall
+        _ASPECT1 = 0.65       # each panel's height / width: 1 = square, smaller = flatter
+        _SIZE2 = (5.2, 2.4)   # frame width, height in inches
+        _g1 = cached_gif(
+            "aif_controller_days", (results.step, _SIZE1, _ASPECT1),
+            lambda _out: animate_days(results.step, _out, figsize=_SIZE1,
+                                      panel_aspect=_ASPECT1),
+            pin=default_run)
+        _g2 = cached_gif(
+            "aif_traveller_days", (results.step, _SIZE2),
+            lambda _out: animate_route_flows(results.step, _out, figsize=_SIZE2),
+            pin=default_run)
         _body = mo.vstack([
-            figure_block("animate_days", mo.image(str(_p1), width="85%")),         # share of page width
-            figure_block("animate_route_flows", mo.image(str(_p2), width="60%")),  # share of page width
+            figure_block("animate_days", mo.image(_g1, width="85%")),         # share of page width
+            figure_block("animate_route_flows", mo.image(_g2, width="60%")),  # share of page width
         ], gap=2)
     mo.vstack([mo.md("#### Watch the days go by"), _body])
     return
@@ -420,13 +431,12 @@ def _(
 @app.cell
 def _(
     animate_network_state,
+    cached_gif,
     color_metric,
     day_sel,
     figure_block,
     figure_placeholder,
-    is_deployed,
     mo,
-    outputs_dir,
     params,
     play_btn,
     plot_network_state,
@@ -456,28 +466,29 @@ def _(
                              mo.image(_buf.getvalue(), width=_NET_WIDTH))
     if results is None:
         _right = mo.md("")
-    elif is_deployed():
-        _right = mo.md("_The animation is rendered when you run the notebook "
-                       "on your own computer._")
     elif play_btn.value:
-        _p = animate_network_state(
-            results.step, params.network,
-            outputs_dir() / "aif_network_flow.gif",
-            day=int(day_sel.value), color_by=color_metric.value,
-            scale=_NET_SCALE,
-            figsize=_NET_SIZE,
-            stretch=True,   # the network fills the frame, whatever its shape
+        _gif = cached_gif(
+            "aif_network_flow",
+            (results.step, params.network, int(day_sel.value), color_metric.value,
+             _NET_SCALE, _NET_SIZE),
+            lambda _out: animate_network_state(
+                results.step, params.network, _out,
+                day=int(day_sel.value), color_by=color_metric.value,
+                scale=_NET_SCALE,
+                figsize=_NET_SIZE,
+                stretch=True,   # the network fills the frame, whatever its shape
+            ),
         )
         _right = mo.vstack([
             play_btn,
             figure_block("animate_network_state",
-                         mo.image(_p.read_bytes(), width=_NET_WIDTH)),
+                         mo.image(_gif, width=_NET_WIDTH)),
         ])
     else:
         _right = mo.vstack([
             play_btn,
             mo.md("_Click to play the whole inspected day on the network "
-                  "(about 10 seconds to render)._"),
+                  "(a few seconds to render the first time)._"),
         ])
     mo.vstack([
         mo.md("#### The network at that moment"),

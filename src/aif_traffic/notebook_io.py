@@ -12,6 +12,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+# The notebooks import the run cache from here.
+from .run_cache import cached_gif, cached_run, same_as_on_open  # noqa: F401
+
 # Set any of these to a truthy value on the deployed server to hide the
 # PDF-export controls. ``MARIMO_DEPLOY`` doubles as a generic flag if the
 # hosting setup already exports one.
@@ -34,34 +37,6 @@ def is_deployed() -> bool:
 def outputs_dir() -> Path:
     """Absolute path to the repository's ``outputs/`` directory."""
     return Path(__file__).resolve().parents[2] / "outputs"
-
-
-def cached_run(name: str, key, compute):
-    """Return ``compute()``, saved to disk so the same settings never run twice.
-
-    ``key`` is anything picklable that fully describes the run (the ``Params``
-    and the seeds); the result is stored under ``outputs/run_cache/`` with a
-    hash of it in the file name. A later call with the same key, also after a
-    marimo restart, loads the saved result in seconds instead of re-running the
-    simulation. Delete that folder to force fresh runs."""
-    import hashlib
-    import pickle
-
-    digest = hashlib.sha256(pickle.dumps(key)).hexdigest()[:16]
-    path = outputs_dir() / "run_cache" / f"{name}_{digest}.pkl"
-    if path.exists():
-        try:
-            with open(path, "rb") as fh:
-                return pickle.load(fh)
-        except Exception:  # an unreadable or old-format file: run again
-            pass
-    result = compute()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    with open(tmp, "wb") as fh:
-        pickle.dump(result, fh, protocol=pickle.HIGHEST_PROTOCOL)
-    tmp.replace(path)
-    return result
 
 
 def figure_block(chart_id: str, content, *, extra: str | None = None,
