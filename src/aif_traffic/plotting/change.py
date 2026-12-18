@@ -29,10 +29,9 @@ QUANTITY_LABELS: dict[str, str] = {
     "tt_ab": "A–B travel time",
     "tt_cd": "C–D travel time",
 }
-# System cost in dark grey; the two streams in their route colours
-# (A--B as the intersection route alpha, C--D as gamma) for consistency
-# with the route-coloured figures.
-QUANTITY_COLOURS: dict[str, str] = {"SC": "#4d4d4d", "tt_ab": "#1f77b4", "tt_cd": "#ff7f0e"}
+# The paper's muted (Morandi) bar colours: system cost slate blue-grey, A--B
+# travellers sage green, the C--D stream dusty terracotta.
+QUANTITY_COLOURS: dict[str, str] = {"SC": "#6F7D8C", "tt_ab": "#A3B5A0", "tt_cd": "#C9A08F"}
 QUANTITY_HATCH: dict[str, str] = {"SC": "", "tt_ab": "", "tt_cd": ""}
 
 

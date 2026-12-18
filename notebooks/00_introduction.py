@@ -7,8 +7,8 @@ notebooks in the order of the paper.
 
 import marimo
 
-__generated_with = "0.23.7"
-app = marimo.App(width="medium")
+__generated_with = "0.23.9"
+app = marimo.App(width="medium", css_file="assets/custom.css")
 
 
 @app.cell
@@ -23,128 +23,146 @@ def _():
 
 @app.cell
 def _(mo):
-    mo.md(
-        r"""
-        # Active Inference traffic control: experiment companion
+    from aif_traffic.notebook_io import nav_bar as _nav_bar
 
-        These notebooks accompany our paper on a two-layer Active Inference model of
-        traffic, which extends our IWAI route-choice model with a signal controller.
-        Travellers choose routes and the controller allocates green time; both are
-        Active Inference agents, and neither sees the whole picture. The notebooks rerun
-        the paper's experiments and let you change their settings.
-
-        Three questions run through them. How do travellers and the controller
-        coordinate without a coordinator? Which information helps travellers, and which
-        makes things worse? How does the Active Inference controller compare with
-        established signal control?
-
-        **The network.** Travellers from $A$ to $B$ choose between
-
-        * the **intersection route** $\alpha$, through a signalised junction, and
-        * the **bypass** $\beta$, longer but with enough capacity that it does not queue,
-
-        while a $C\to D$ stream $\gamma$ crosses the junction and competes for green
-        time. The controller splits the green between the two movements: link 2 for
-        A--B and link 6 for C--D.
-        """
-    )
+    mo.vstack([
+        _nav_bar("00_introduction.py"),
+        mo.md("# Active Inference for Adaptive Traffic Management: interactive experiments"),
+        mo.Html(
+            "<p class='lead'>This dashboard accompanies the paper <em>Active "
+            "Inference for Adaptive Traffic Management: A Unified Framework for "
+            "Route Choice and Signal Control</em>. Travellers choose routes and a "
+            "signal controller allocates green time; both are Active Inference "
+            "agents, and neither sees the whole picture. Here you can rerun the "
+            "paper's experiments in your browser, check its key findings yourself, "
+            "and change the settings to explore beyond them.</p>"
+        ),
+        mo.md(r"""
+    Each notebook follows one subsection of the paper's Section 5. Its default
+    settings are those of the paper, so a single click reproduces the result for
+    one seed (the paper averages ten seeds, so the numbers differ slightly but the
+    findings hold). Each notebook states the finding it reproduces, tells you which
+    chart or number to check, and suggests what to try next.
+    """),
+    ])
     return
 
 
 @app.cell
 def _(mo):
-    mo.md(
-        r"""
-        ## Two layers
+    mo.vstack([
+        mo.md("## The network"),
+        mo.image(
+            src=mo.notebook_dir() / "assets" / "network_diagram.png",
+            alt="The network: travellers from A to B take the intersection route "
+                "or the bypass; a C to D stream crosses the signalised junction.",
+            width="85%",
+            style={"display": "block", "margin": "0 auto"},
+        ),
+        mo.md(r"""
+    Travellers from $A$ to $B$ choose between
 
-        * **Travellers (micro layer).** Each A--B traveller holds a Gaussian belief
-          over its route's free-flow time, capacity, queue and green split
-          $(F, C, L, \phi)$, observes only the route it took, and chooses by minimising
-          expected free energy over its predicted travel time. This is the IWAI model,
-          extended with the green split.
+    * the **intersection route** $\alpha$, through a signalised junction, and
+    * the **bypass** $\beta$, longer but with enough capacity that it does not queue,
 
-        * **Controller (macro layer).** All controllers share one interface, so they
-          can be swapped:
-
-          * **fixed-time** FT1, FT2, FT3: a constant split;
-          * **perfect information baseline** PI\*: one split for each third of the day,
-            chosen by replaying the same days with the true demand and the travellers'
-            responses; a reference no real controller can match;
-          * **reactive** RF, RF\*: shifts green towards the longer queue (SCOOT-like);
-          * **max pressure** MP and **real-time Webster** RW\*: rules based on queues
-            and on measured arrivals;
-          * **anticipatory** AC: takes the split with the lowest predicted cost;
-          * **AIF**: the Active Inference controller. It keeps a belief over the
-            junction queues $(L_2, L_6)$ and takes the split that minimises expected free
-            energy against a preference for low, balanced queues.
-        """
-    )
+    while a $C\to D$ stream $\gamma$ crosses the junction and competes for green
+    time. The controller splits the green between the two movements: link 2 for
+    A--B and link 6 for C--D.
+    """),
+    ])
     return
 
 
 @app.cell
 def _(mo):
-    mo.md(
-        """
-        ## Information for travellers
+    _traveller = mo.md(r"""
+    Thousands of A--B travellers each choose a route once a day: the
+    intersection route $\alpha$ or the bypass $\beta$. A traveller prefers a short
+    travel time, believes it can predict each route's travel time from that route's
+    conditions (including the green split at the junction), and observes only the
+    route it takes. Its beliefs improve from day to day.
+    """).text
+    _controller = mo.md(r"""
+    One controller at the junction sets the green split every 10 minutes. It
+    prefers short, balanced queues on the two approaches (links 2 and 6), and
+    believes it can predict how these queues develop over the day from the queues it
+    has observed on earlier days.
+    """).text
+    mo.vstack([
+        mo.md(r"""
+    ## Two types of agents
 
-        The controller sees the whole junction and can tell travellers about it:
-
-        * **extra observations** (CG, SN): after the day, the realised queue (CG) or
-          green split (SN) of the route a traveller did not take, folded into its
-          belief;
-        * **live congestion** (LC, LC+SN): the current queues of both routes just
-          before departure, for that day's choice only;
-        * **controller-belief broadcast** (QB, SP; exploratory, not in the paper): the
-          AIF controller's own forecast, which compliant travellers fuse with their
-          beliefs at decision time. The compliance fraction applies to this channel
-          only.
-        """
-    )
+    Both types of agent follow the same loop: they hold a belief about the parts of
+    the network they care about, update it from what they observe, and choose the
+    action that minimises expected free energy. That balances reaching what they
+    prefer against learning what they are unsure about.
+    """),
+        mo.Html(
+            "<div class='card-grid'>"
+            "<div class='card traveller'><span class='tag'>MICRO LAYER</span>"
+            f"<h4>Traveller agents</h4>{_traveller}</div>"
+            "<div class='card controller'><span class='tag'>MACRO LAYER</span>"
+            f"<h4>Controller agent</h4>{_controller}</div>"
+            "</div>"
+        ),
+        mo.md(r"""
+    The two types interact only through the traffic they share: travellers' route
+    choices create the queues the controller responds to, and the controller's green
+    splits shape the travel times travellers experience.
+    """),
+    ])
     return
 
 
 @app.cell
 def _(mo):
-    mo.md(
-        r"""
-        ## The experiments, in the paper's order
-
-        1. **`01_coordination_mechanism`** (Section 5.2): the AIF controller and one
-           traveller population with no information channel. How the two layers adapt
-           to each other within a day and across days.
-        2. **`03_information_communication`** (Section 5.3): what travellers are told.
-           In the paper, relaying the queue of the route not taken raises the system
-           cost, showing live queues raises it more, and relaying the green split
-           lowers it. The notebook shows why.
-        3. **`05_robustness`** (Section 5.4): the same coupled system at demand from
-           0.8× to 1.4× the nominal peak.
-        4. **`02_controller_benchmark`** (Section 5.5): AIF against the benchmark
-           controllers. In the paper AIF is the cheapest adaptive controller at every
-           demand level, and only the non-deployable PI\* is cheaper, by 1 to 10%.
-        5. **`04_perfect_information`** (partly beyond the paper): the PI\* plans on
-           their own, what a plan costs at a demand it was not tuned for, and a live
-           version of the plan search.
-        """
+    _experiments = [
+        ("01_coordination_mechanism.py", "01 Coordination Mechanism", "Section 5.2",
+         "How do travellers and the controller adapt to each other, within a day "
+         "and from day to day?"),
+        ("02_information_communication.py", "02 Information Communication",
+         "Section 5.3",
+         "Does telling travellers more about the network help? Relaying queues "
+         "raises the system cost; relaying the green split lowers it."),
+        ("03_varying_demand.py", "03 Varying Demand", "Section 5.4",
+         "Does the coupled system stay stable from 0.8 to 1.4 times the nominal "
+         "demand, without retuning?"),
+        ("04_benchmark_controllers.py", "04 Benchmark Controllers", "Section 5.5",
+         "How does the Active Inference controller compare with established "
+         "signal control?"),
+    ]
+    _cards = "".join(
+        f"<a class='card experiment' href='?file={_f}'>"
+        f"<div class='head'><h4>{_title}</h4>"
+        f"<span class='tag'>{_sec.upper()}</span></div>"
+        f"<p>{_q} <span class='open'>Open &rarr;</span></p></a>"
+        for _f, _title, _sec, _q in _experiments
     )
+    mo.vstack([
+        mo.md("## The experiments"),
+        mo.md("Open them in the order of the paper's Section 5:"),
+        mo.Html(f"<div class='card-grid two-col'>{_cards}</div>"),
+    ])
     return
 
 
 @app.cell
 def _(mo):
-    mo.md(
-        """
-        ## How to run
+    mo.vstack([
+        mo.md("## Using the notebooks"),
+        mo.callout(
+            mo.md(r"""
+    In each notebook, keep the default settings to reproduce the paper, or change
+    them in the parameter panel, then click **Run** and read the charts below it.
+    A full run can take several minutes. Runs are reproducible: the same settings
+    and seed always give the same result.
 
-        * **Tests**: `uv run --extra dev pytest tests/ -q`
-        * **Headless smoke test** of every notebook: `uv run python scripts/smoke_notebooks.py`
-        * **A notebook**: `uv run marimo edit notebooks/00_introduction.py`
-
-        Runs are reproducible: the inference is closed form (Gaussian smoothers and
-        expected free energy, no sampling), and every random element of the simulation
-        follows the seed.
-        """
-    )
+    To run the notebooks on your own computer, use the code repository linked in the
+    paper; its README explains the setup.
+    """),
+            kind="info",
+        ),
+    ])
     return
 
 

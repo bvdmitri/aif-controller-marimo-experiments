@@ -20,7 +20,7 @@ def _():
 
     from aif_traffic.usage_log import usage_log
 
-    usage = usage_log("04_perfect_information")
+    usage = usage_log("perfect_information")
     return mo, usage
 
 

@@ -16,7 +16,7 @@ from matplotlib.animation import FuncAnimation, PillowWriter
 from matplotlib.colors import Normalize
 
 from .network import _network_color_scale, _render_network_axes
-from .palette import controller_label
+from .palette import controller_label, route_colour, signal_colour
 from .primitives import place_legend_above, text_w, wrap_label
 
 
@@ -26,8 +26,13 @@ def animate_days(
     *,
     seed: int | None = None,
     fps: int = 12,
+    figsize: tuple[float, float] = (6.4, 3.4),
+    panel_aspect: float = 1.0,
 ) -> Path:
     """Write a gif with one frame per day (within-day queues + green split).
+
+    ``figsize`` is the frame size in inches (width, height); ``panel_aspect`` is
+    each panel's height over its width (1 = square, smaller = flatter).
 
     Returns the path written. Axis limits are fixed across frames so the
     day-to-day evolution is visually comparable. ``fps`` sets the playback speed
@@ -42,34 +47,37 @@ def animate_days(
     q_max = float(max(sd["L2"].max(), sd["L6"].max(), 1.0)) * 1.05
     phi_max = float(sd["phi2"].max() + sd["phi6"].max())  # phi_sat
 
-    fig, (ax_q, ax_phi) = plt.subplots(
-        2, 1, figsize=(text_w(), text_w() * 0.9), sharex=True,
-    )
+    # Two square panels side by side: queues (left) and the green split phi_2
+    # (right), in the colours of the paper's Figure 4 (L2 blue, L6 amber,
+    # phi_2 green). phi_6 is left out: it is the usable green minus phi_2.
+    fig, (ax_q, ax_phi) = plt.subplots(1, 2, figsize=figsize)
+    c2, c6, cphi = route_colour("alpha"), route_colour("gamma"), signal_colour()
 
     def draw(day: int) -> None:
         d = sd[sd["day"] == day].sort_values("tau")
         ax_q.clear()
         ax_phi.clear()
-        ax_q.plot(d["tau"], d["L2"], color="tab:blue", label=r"$L_2$ (A--B)")
-        ax_q.plot(d["tau"], d["L6"], color="tab:orange", label=r"$L_6$ (C--D)")
+        ax_q.plot(d["tau"], d["L2"], color=c2, lw=1.6, label=r"$L_2$ (A-B)")
+        ax_q.plot(d["tau"], d["L6"], color=c6, lw=1.6, label=r"$L_6$ (C-D)")
         ax_q.set_ylim(0, q_max)
         ax_q.set_ylabel("queue [veh]")
-        ax_q.set_title(f"AIF controller, day {day}")
-        place_legend_above(ax_q)
-        ax_q.grid(alpha=0.25)
+        ax_q.legend(loc="upper right", frameon=False, fontsize=8)
 
-        ax_phi.plot(d["tau"], d["phi2"], color="tab:blue", label=r"$\phi_2$")
-        ax_phi.plot(d["tau"], d["phi6"], color="tab:orange", label=r"$\phi_6$")
-        ax_phi.set_ylim(0, phi_max * 1.05)
-        ax_phi.set_xlim(0, tau_max)
-        ax_phi.set_xlabel("time of day [min]")
-        ax_phi.set_ylabel("green fraction")
-        place_legend_above(ax_phi)
-        ax_phi.grid(alpha=0.25)
+        ax_phi.plot(d["tau"], d["phi2"], color=cphi, lw=1.8,
+                    label=r"green split $\phi_2$ (A-B)")
+        ax_phi.set_ylim(0, 1.0)
+        ax_phi.set_ylabel(r"green split $\phi_2$")
+        ax_phi.legend(loc="upper right", frameon=False, fontsize=8)
+        for ax in (ax_q, ax_phi):
+            ax.set_xlim(0, tau_max)
+            ax.set_xlabel("time of day [min]")
+            ax.set_box_aspect(panel_aspect)
+            ax.grid(alpha=0.25)
+        fig.suptitle(f"Day {day}", fontsize=10)
         fig.tight_layout()
 
     anim = FuncAnimation(fig, draw, frames=days, interval=1000 / max(fps, 1))
-    anim.save(out_path, writer=PillowWriter(fps=fps))
+    anim.save(out_path, writer=PillowWriter(fps=fps), dpi=110)
     plt.close(fig)
     return out_path
 
@@ -80,8 +88,11 @@ def animate_route_flows(
     *,
     seed: int | None = None,
     fps: int = 12,
+    figsize: tuple[float, float] = (5.2, 2.9),
 ) -> Path:
     """Write a gif with one frame per day of the travellers' per-route flow.
+
+    ``figsize`` is the frame size in inches (width, height).
 
     The day-by-day counterpart of :func:`animate_days` for the *traveller* layer:
     each frame is the within-day route flow of :func:`plot_route_flows`, the
@@ -105,27 +116,27 @@ def animate_route_flows(
         sd["Q_gamma"].to_numpy(),
     ])), 1.0) * 1.05
 
-    fig, ax = plt.subplots(figsize=(text_w(), text_w() * 0.6))
+    fig, ax = plt.subplots(figsize=figsize)
 
     def draw(day: int) -> None:
         d = sd[sd["day"] == day].sort_values("tau")
         ax.clear()
         ax.plot(d["tau"], d["Q_alpha"] + d["Q_beta"], color="0.6", ls="--",
                 label=r"$Q_{AB}$")
-        ax.plot(d["tau"], d["Q_alpha"], color="tab:blue", label=r"$Q_\alpha$")
-        ax.plot(d["tau"], d["Q_beta"], color="tab:green", label=r"$Q_\beta$")
-        ax.plot(d["tau"], d["Q_gamma"], color="tab:orange", label=r"$Q_{CD}$")
+        ax.plot(d["tau"], d["Q_alpha"], color=route_colour("alpha"), label=r"$Q_\alpha$")
+        ax.plot(d["tau"], d["Q_beta"], color=route_colour("beta"), label=r"$Q_\beta$")
+        ax.plot(d["tau"], d["Q_gamma"], color=route_colour("gamma"), label=r"$Q_{CD}$")
         ax.set_ylim(0, f_max)
         ax.set_xlim(0, tau_max)
         ax.set_xlabel("time of day [min]")
         ax.set_ylabel("traveller flow [veh/h]")
-        ax.set_title(f"AIF travellers, day {day}")
-        place_legend_above(ax)
+        ax.set_title(f"Day {day}", fontsize=10)
+        ax.legend(loc="upper right", frameon=False, fontsize=7.5, ncol=2)
         ax.grid(alpha=0.25)
         fig.tight_layout()
 
     anim = FuncAnimation(fig, draw, frames=days, interval=1000 / max(fps, 1))
-    anim.save(out_path, writer=PillowWriter(fps=fps))
+    anim.save(out_path, writer=PillowWriter(fps=fps), dpi=110)
     plt.close(fig)
     return out_path
 
@@ -139,7 +150,10 @@ def animate_network_state(
     color_by: str = "travellers",
     seed: int | None = None,
     shared_scale: bool = True,
-    fps: int = 40,
+    fps: int = 12,
+    scale: float = 1.0,
+    figsize: tuple[float, float] | None = None,
+    stretch: bool = False,
 ) -> Path:
     """Write a gif of the network state, one frame per time of day within a day.
 
@@ -150,7 +164,7 @@ def animate_network_state(
     colour scale is fixed across frames: to the run-wide maximum with
     ``shared_scale`` (default) so it is comparable with the other days, or the
     day's own maximum otherwise. ``fps`` sets the playback speed (frames per
-    second); the default is brisk because a fine-grained day has many minutes.
+    second); at the default a 5-minute time step plays a day in about 5 s.
     Returns the path written.
     """
     if tuple(net.link_ids) != (1, 2, 3, 4, 5, 6, 7):
@@ -176,28 +190,32 @@ def animate_network_state(
     cmap, clabel, vmax = _network_color_scale(scale_df, net, color_by)
     norm = Normalize(vmin=0.0, vmax=max(vmax, 1e-6))
 
-    fig, ax = plt.subplots(figsize=(text_w() * 1.35, text_w() * 0.9))
+    fig, ax = plt.subplots(figsize=figsize or (text_w() * 1.35, text_w() * 0.88))
     # Colour key as a slim horizontal strip below the map (created once, out of
     # the way of the link labels) rather than a cramped vertical side bar.
     sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
     sm.set_array([])
-    fig.colorbar(sm, ax=ax, label=clabel, orientation="horizontal",
-                 fraction=0.05, pad=0.04)
+    cb = fig.colorbar(sm, ax=ax, orientation="horizontal", fraction=0.05,
+                      pad=0.02)
+    cb.set_label(clabel, fontsize=7 * scale)
+    cb.ax.tick_params(labelsize=6.5 * scale)
 
     def draw(tau: int) -> None:
         row = day_df[day_df["tau"] == tau].iloc[0]
         ax.clear()
-        _render_network_axes(ax, row, net, norm, cmap, color_by)
+        _render_network_axes(ax, row, net, norm, cmap, color_by, scale=scale,
+                             stretch=stretch)
         phi2, phi6 = float(row["phi2"]), float(row["phi6"])
         ax.set_title(
             f"Network state, day {day}, t = {tau} min\n"
             f"green split $\\phi_2$={phi2:.2f}, $\\phi_6$={phi6:.2f}   "
             f"(colour: {color_by})",
-            fontsize=8,
+            fontsize=8 * scale,
         )
+        fig.tight_layout()  # fill the frame, as the static network plot does
 
     anim = FuncAnimation(fig, draw, frames=taus, interval=1000 / max(fps, 1))
-    anim.save(out_path, writer=PillowWriter(fps=fps))
+    anim.save(out_path, writer=PillowWriter(fps=fps), dpi=110)
     plt.close(fig)
     return out_path
 
@@ -240,14 +258,14 @@ def animate_controller_comparison(
             ax_q, ax_phi = axes[0][j], axes[1][j]
             ax_q.clear()
             ax_phi.clear()
-            ax_q.plot(d["tau"], d["L2"], color="tab:blue", lw=1.0)
-            ax_q.plot(d["tau"], d["L6"], color="tab:orange", lw=1.0)
+            ax_q.plot(d["tau"], d["L2"], color=route_colour("alpha"), lw=1.0)
+            ax_q.plot(d["tau"], d["L6"], color=route_colour("gamma"), lw=1.0)
             ax_q.set_ylim(0, q_max)
             # Controller name (just its abbreviation when there are many
             # columns), not the raw snake_case key.
             ax_q.set_title(wrap_label(controller_label(name, abbr=n > 4)), fontsize=7.5)
-            ax_phi.plot(d["tau"], d["phi2"], color="tab:blue", lw=1.0)
-            ax_phi.plot(d["tau"], d["phi6"], color="tab:orange", lw=1.0)
+            ax_phi.plot(d["tau"], d["phi2"], color=route_colour("alpha"), lw=1.0)
+            ax_phi.plot(d["tau"], d["phi6"], color=route_colour("gamma"), lw=1.0)
             ax_phi.set_ylim(0, phi_max * 1.05)
             ax_phi.set_xlim(0, tau_max)
             ax_phi.set_xlabel("time [min]")

@@ -62,6 +62,10 @@ DESCRIPTIONS: dict[str, str] = {
         r"Scales peak A--B and C--D demand. $>1$ pushes the junction toward "
         r"saturation and makes the control problem harder."
     ),
+    "demand_levels": (
+        r"The peak-demand levels to run, each a separate run (about 3 minutes "
+        r"each the first time). The paper uses $0.8$, $1.0$, $1.2$ and $1.4$."
+    ),
     "bypass_capacity_scale": (
         r"Scales the capacity of the bypass (link 5). Below $1$ the bypass can "
         r"congest, which makes the intersection route relatively more attractive; "
@@ -190,6 +194,14 @@ def time_step():
 
 def control_interval():
     return mo.ui.slider(1, 30, value=10, label="control interval [min]")
+
+
+def demand_levels():
+    return mo.ui.multiselect(
+        options=["0.6x", "0.8x", "1.0x", "1.2x", "1.4x", "1.6x"],
+        value=["0.8x", "1.0x", "1.2x", "1.4x"],
+        label="demand levels",
+    )
 
 
 def demand_scale():
@@ -328,22 +340,44 @@ def tuning_seed():
 # order and descriptions are identical across experiments.
 # ---------------------------------------------------------------------------
 _GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("Simulation", (
-        "days", "warmup", "seed", "n_agents", "time_step", "control_interval",
-        "demand_scale",
-        "bypass_capacity_scale",
-        "learn_noise", "noise_regime",
-        # The window sliders sit under (and are disabled by) the stationary
-        # toggle; they only bite in the rolling-window (non-stationary) mode.
-        "stationary", "traveller_window", "controller_window",
-    )),
-    ("Communication", ("comm_mechanism", "compliance")),
-    ("Benchmark", ("controllers", "forecast")),
+    ("Run setup", ("days", "warmup", "seed", "n_agents", "time_step")),
+    ("Traffic scenario", ("demand_scale", "demand_levels", "bypass_capacity_scale")),
+    ("Signal controller", ("control_interval", "gamma", "omega", "sigma_pref",
+                           "phi_grid")),
+    # The window sliders sit under (and are disabled by) the stationary toggle;
+    # they only bite in the rolling-window (non-stationary) mode.
+    ("Learning and observation", ("learn_noise", "noise_regime", "stationary",
+                                  "traveller_window", "controller_window")),
+    ("Information for travellers", ("comm_mechanism", "compliance")),
+    ("Benchmark", ("controllers", "forecast", "k_L")),
     ("Perfect information", ("pi_level", "tuning_demand", "test_demand",
                              "pi_plan_source", "pi_grid_step",
                              "tuning_seed")),
-    ("AIF controller", ("gamma", "omega", "sigma_pref", "phi_grid", "k_L")),
 )
+
+# One line per group: what this set of controls changes in the experiment.
+GROUP_NOTES: dict[str, str] = {
+    "Run setup": "How long and how finely the simulation runs, and which random "
+                 "seed it uses. Seed 42 is the run shown in the paper.",
+    "Traffic scenario": "The traffic the network faces: how heavy the demand is "
+                        "and how much the bypass can carry.",
+    "Signal controller": "How often the controller acts, and the Active Inference "
+                         "controller's preferences and choices.",
+    "Learning and observation": "What the agents observe, how noisy it is, and "
+                                "how much of the past their beliefs keep.",
+    "Information for travellers": "What the controller tells travellers about the "
+                                  "network, and who listens.",
+    "Benchmark": "Which controllers to compare, and how they forecast demand.",
+    "Perfect information": "How the perfect-information baseline is tuned and "
+                           "tested.",
+}
+
+_BOX_STYLE = {
+    "border": "1px solid #e2e8f0",
+    "border-radius": "12px",
+    "padding": "12px 16px",
+    "background": "#fbfcfd",
+}
 
 
 def _row(widget, desc: str):
@@ -351,7 +385,7 @@ def _row(widget, desc: str):
     return mo.hstack([widget, mo.md(desc)], widths=[2, 3], align="center", gap=1)
 
 
-def standard_panel(widgets: dict, run_btn, *, title: str = "### Parameters you can play with"):
+def standard_panel(widgets: dict, run_btn, *, title: str = "## Parameters"):
     """Render the parameter panel for the controls in ``widgets`` (name -> widget).
 
     Lays out the controls in the canonical :data:`_GROUPS` order with group
@@ -362,12 +396,14 @@ def standard_panel(widgets: dict, run_btn, *, title: str = "### Parameters you c
     unknown = set(widgets) - set(DESCRIPTIONS)
     if unknown:
         raise KeyError(f"unknown control(s) not defined in notebook_controls: {sorted(unknown)}")
-    rows = [mo.md(title)]
+    boxes = [mo.md(title)]
     for header, names in _GROUPS:
         present = [(n, widgets[n]) for n in names if n in widgets]
         if not present:
             continue
-        rows.append(mo.md(f"**{header}**"))
-        rows.extend(_row(w, DESCRIPTIONS[n]) for n, w in present)
-    rows.append(run_btn)
-    return mo.vstack(rows, gap=0.5)
+        head = mo.md(f"**{header}**  \n<span style='color:#64748b'>"
+                     f"{GROUP_NOTES[header]}</span>")
+        rows = [head] + [_row(w, DESCRIPTIONS[n]) for n, w in present]
+        boxes.append(mo.vstack(rows, gap=0.5).style(_BOX_STYLE))
+    boxes.append(run_btn)
+    return mo.vstack(boxes, gap=0.8)

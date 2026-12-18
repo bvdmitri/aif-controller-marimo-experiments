@@ -4,9 +4,9 @@ On the public server every notebook session writes one line when it opens and
 two lines per run (start, and finish or failure), so the server logs show
 whether and how the notebooks are used::
 
-    [usage] 2026-12-14 12:41:30Z open 02_controller_benchmark s=3fa9c1 Firefox/macOS NL
-    [usage] 2026-12-14 12:41:52Z run  02_controller_benchmark s=3fa9c1 benchmark ctrls=fixed_time,perfect_info,aif days=90 seed=42
-    [usage] 2026-12-14 12:43:24Z done 02_controller_benchmark s=3fa9c1 benchmark 92s
+    [usage] 2026-12-14 12:41:30Z open 04_benchmark_controllers s=3fa9c1 Firefox/macOS NL
+    [usage] 2026-12-14 12:41:52Z run  04_benchmark_controllers s=3fa9c1 benchmark ctrls=fixed_time,perfect_info,aif days=90 seed=42
+    [usage] 2026-12-14 12:43:24Z done 04_benchmark_controllers s=3fa9c1 benchmark 92s
 
 A visitor is identified only by a random tag per browser session, the browser
 and OS family, and the country code if the proxy in front of the server sends
@@ -22,7 +22,7 @@ and never raises: a failure to log must not break a notebook.
 
 Usage in a notebook::
 
-    usage = usage_log("02_controller_benchmark")   # logs "open"
+    usage = usage_log("04_benchmark_controllers")   # logs "open"
     ...
     with usage.run("benchmark", ctrls=list(specs), days=90, seed=42):
         ...                                          # logs "run", then "done"/"fail"

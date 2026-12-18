@@ -60,7 +60,8 @@ def test_style_switch_does_not_leak():
     assert mpl.rcParams["font.family"] == ["sans-serif"]
     assert mpl.rcParams["font.sans-serif"][0] == "Arial"
     assert style.active_style().text_w == pytest.approx(4.8)
-    assert palette.route_colour("alpha") == "tab:blue"  # marimo route colour
+    # One palette for both styles: the dashboard uses the paper colours.
+    assert palette.route_colour("alpha") == "#2D7DD2"
     assert palette.controller_colour("aif") == "#009E73"  # shared with the paper
 
 

@@ -10,9 +10,11 @@ from .palette import route_colour
 from .primitives import text_w
 
 
-def plot_demand_profile(params: Params):
+def plot_demand_profile(params: Params, *, aspect: float = 3.5 / 5.0):
+    """The two demand streams over the time of day. ``aspect`` is height over
+    width (the paper's default; the notebook passes a low strip)."""
     profile = DemandProfile.from_params(params.sim, params.demand)
-    fig, ax = plt.subplots(figsize=(text_w(), text_w() * 3.5 / 5.0))
+    fig, ax = plt.subplots(figsize=(text_w(), text_w() * aspect))
     # Distinct colour AND dash per stream so the two demands stay apart in
     # greyscale print (A--B reuses the intersection-route hue, C--D the C--D hue).
     ax.plot(params.sim.time, profile.d_AB, label=r"$D_{AB}(t)$",

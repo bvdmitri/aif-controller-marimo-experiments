@@ -36,7 +36,36 @@ def outputs_dir() -> Path:
     return Path(__file__).resolve().parents[2] / "outputs"
 
 
-def figure_block(chart_id: str, content, *, extra: str | None = None):
+def cached_run(name: str, key, compute):
+    """Return ``compute()``, saved to disk so the same settings never run twice.
+
+    ``key`` is anything picklable that fully describes the run (the ``Params``
+    and the seeds); the result is stored under ``outputs/run_cache/`` with a
+    hash of it in the file name. A later call with the same key, also after a
+    marimo restart, loads the saved result in seconds instead of re-running the
+    simulation. Delete that folder to force fresh runs."""
+    import hashlib
+    import pickle
+
+    digest = hashlib.sha256(pickle.dumps(key)).hexdigest()[:16]
+    path = outputs_dir() / "run_cache" / f"{name}_{digest}.pkl"
+    if path.exists():
+        try:
+            with open(path, "rb") as fh:
+                return pickle.load(fh)
+        except Exception:  # an unreadable or old-format file: run again
+            pass
+    result = compute()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "wb") as fh:
+        pickle.dump(result, fh, protocol=pickle.HIGHEST_PROTOCOL)
+    tmp.replace(path)
+    return result
+
+
+def figure_block(chart_id: str, content, *, extra: str | None = None,
+                 keep_aspect: bool = False, width: str | None = None):
     """Render a figure with its "how to read" caption, centred (CLAUDE.md hard rule).
 
     ``chart_id`` is the plotting-function name registered in
@@ -45,12 +74,19 @@ def figure_block(chart_id: str, content, *, extra: str | None = None):
     such as an ``mo.hstack`` of figures). Returns a centred ``mo.vstack`` of the
     caption (markdown, with a slider badge when applicable) above the figure, so
     every notebook figure is captioned and centred uniformly. ``extra`` appends a
-    notebook-specific note (e.g. another control that filters the chart)."""
+    notebook-specific note (e.g. another control that filters the chart).
+    ``keep_aspect`` scales the height with the width (for multi-panel figures,
+    which otherwise come out squashed). ``width`` (e.g. ``"70%"``) shows a
+    matplotlib figure at that share of the page width, at its own shape, instead
+    of widening it to the full page."""
     import marimo as mo
 
     from .explainers import chart_caption
 
-    _widen_for_display(content)
+    if width is not None and _is_figure(content):
+        content = figure_image(content, width=width)
+    else:
+        _widen_for_display(content, keep_aspect=keep_aspect)
     caption = mo.md(chart_caption(chart_id, extra=extra))
     return mo.center(mo.vstack([caption, content], align="center"))
 
@@ -75,7 +111,27 @@ def table_block(table_id: str, df, *, extra: str | None = None, round_to: int = 
     return mo.center(mo.vstack([caption, body], align="center"))
 
 
-def _widen_for_display(content) -> None:
+def figure_image(fig, *, width: str = "100%"):
+    """A matplotlib figure as an image at ``width`` (e.g. ``"90%"``) of the space
+    it sits in, keeping the figure's own shape and text size."""
+    import io
+
+    import marimo as mo
+
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=200, bbox_inches="tight")
+    return mo.image(buf.getvalue(), width=width)
+
+
+def _is_figure(content) -> bool:
+    try:
+        from matplotlib.figure import Figure
+    except Exception:  # pragma: no cover
+        return False
+    return isinstance(content, Figure)
+
+
+def _widen_for_display(content, keep_aspect: bool = False) -> None:
     """Widen a matplotlib ``Figure`` to the notebook display width (keeping its
     height) so charts fill the marimo content column instead of rendering at the
     narrow paper text width. No-op for non-figures (gifs, ``mo`` layouts) and for
@@ -94,7 +150,7 @@ def _widen_for_display(content) -> None:
         return
     w, h = content.get_size_inches()
     if target > w:
-        content.set_size_inches(target, h)
+        content.set_size_inches(target, h * target / w if keep_aspect else h)
 
 
 def sweep_progress_bar(n_experiments: int, sim, *, title: str, n_seeds: int = 1):
@@ -120,3 +176,26 @@ def sweep_progress_bar(n_experiments: int, sim, *, title: str, n_seeds: int = 1)
     days_each = int(sim.burn_in) + int(sim.days)
     total = int(n_experiments) * int(n_seeds) * days_each
     return mo.status.progress_bar(total=total, title=title)
+
+
+# The dashboard menu, in the paper's Section 5 order (file, short label).
+NOTEBOOK_MENU: tuple[tuple[str, str], ...] = (
+    ("00_introduction.py", "00 Introduction"),
+    ("01_coordination_mechanism.py", "01 Coordination Mechanism"),
+    ("02_information_communication.py", "02 Information Communication"),
+    ("03_varying_demand.py", "03 Varying Demand"),
+    ("04_benchmark_controllers.py", "04 Benchmark Controllers"),
+)
+
+
+def nav_bar(current: str):
+    """A row of links to every notebook, with ``current`` (a file name from
+    :data:`NOTEBOOK_MENU`) highlighted, so readers can jump between them."""
+    import marimo as mo
+
+    links = "".join(
+        f"<span class='nav-item current'>{label}</span>" if f == current
+        else f"<a class='nav-item' href='?file={f}'>{label}</a>"
+        for f, label in NOTEBOOK_MENU
+    )
+    return mo.Html(f"<nav class='nb-nav'>{links}</nav>")

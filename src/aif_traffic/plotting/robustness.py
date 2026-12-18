@@ -17,6 +17,7 @@ from matplotlib.lines import Line2D
 
 from .beliefs import _seed_slice
 from .comparison import _daily_cost
+from .palette import demand_colour
 from .primitives import light_borders, panel_label, text_w
 from .style import active_style
 
@@ -28,7 +29,7 @@ def _demand_colours(n: int) -> list:
 
 def plot_within_day_by_demand(
     results_by_scale: Mapping[str, object], *, day: int | None = None,
-    seed: int | None = None,
+    seed: int | None = None, figsize=None,
 ):
     """Within-day coordinated adaptation under different traffic demand.
 
@@ -40,7 +41,7 @@ def plot_within_day_by_demand(
     controller re-allocates green time.
     """
     items = list(results_by_scale.items())
-    colours = _demand_colours(len(items))
+    colours = [demand_colour(lab) for lab, _ in items]
     lw = active_style().line_main
     panels = [
         (r"route flow $Q_\alpha$ [veh/h]", "Q_alpha"),
@@ -48,7 +49,7 @@ def plot_within_day_by_demand(
         (r"green split $\phi_2$", "phi2"),
     ]
 
-    fig, axgrid = plt.subplots(1, 3, figsize=(text_w(), text_w() * 0.34),
+    fig, axgrid = plt.subplots(1, 3, figsize=figsize or (text_w(), text_w() * 0.34),
                                squeeze=False)
     axes = axgrid[0]
     for (label, res), colour in zip(items, colours):
@@ -76,7 +77,8 @@ def plot_within_day_by_demand(
     return fig
 
 
-def plot_across_day_by_demand(results_by_scale: Mapping[str, object]):
+def plot_across_day_by_demand(results_by_scale: Mapping[str, object], *,
+                              figsize=None):
     """Across-day learning under different traffic demand.
 
     Three panels, one coloured line per demand scale (viridis ramp): (a) the
@@ -88,10 +90,10 @@ def plot_across_day_by_demand(results_by_scale: Mapping[str, object]):
     controller's uncertainty co-evolve.
     """
     items = list(results_by_scale.items())
-    colours = _demand_colours(len(items))
+    colours = [demand_colour(lab) for lab, _ in items]
     lw = active_style().line_main
 
-    fig, axgrid = plt.subplots(1, 3, figsize=(text_w(), text_w() * 0.34),
+    fig, axgrid = plt.subplots(1, 3, figsize=figsize or (text_w(), text_w() * 0.34),
                                squeeze=False)
     ax_pa, ax_phi, ax_cost = axgrid[0]
 
@@ -158,3 +160,78 @@ def plot_across_day_by_demand(results_by_scale: Mapping[str, object]):
                bbox_to_anchor=(0.5, 1.03), fontsize=7)
     fig.tight_layout(rect=(0, 0, 1, 0.92))
     return fig
+
+
+def plot_demand_levels(params, labels, *, figsize=(9.0, 2.8)):
+    """The input at each demand level: the A--B demand (left) and the C--D
+    demand (right) over the time of day, one line per level in its colour.
+    Only the peaks are scaled; the off-peak minima stay the same."""
+    from dataclasses import replace  # noqa: PLC0415
+
+    from ..demand import DemandProfile  # noqa: PLC0415
+    from .palette import demand_scale_of  # noqa: PLC0415
+
+    fig, (ax_ab, ax_cd) = plt.subplots(1, 2, figsize=figsize, sharey=True)
+    base = params.demand
+    for lab in labels:
+        sc = demand_scale_of(lab)
+        dem = replace(base, d_AB_max=base.d_AB_max * sc, d_CD_max=base.d_CD_max * sc)
+        prof = DemandProfile.from_params(params.sim, dem)
+        kw = dict(color=demand_colour(lab), lw=1.8, label=str(lab))
+        ax_ab.plot(params.sim.time, prof.d_AB, **kw)
+        ax_cd.plot(params.sim.time, prof.d_CD, **kw)
+    ax_ab.set_title("A\u2013B demand", fontsize=9)
+    ax_cd.set_title("C\u2013D demand", fontsize=9)
+    ax_ab.set_ylabel("demand [veh/h]")
+    for ax in (ax_ab, ax_cd):
+        ax.set_xlabel("time of day [min]")
+        ax.grid(alpha=0.25)
+    ax_ab.legend(loc="upper left", frameon=False, fontsize=8, ncol=2)
+    light_borders([ax_ab, ax_cd])
+    fig.tight_layout()
+    return fig
+
+
+def animate_demand_levels(steps_by_label, out_path, *, figsize=(9.0, 3.2),
+                          fps: int = 8):
+    """Write a gif, one frame per day, of the demand levels together: the flow
+    on the intersection route alpha (left), on the bypass beta (middle) and the
+    green split phi_2 (right), one line per level in its colour. Axes are fixed
+    across frames."""
+    from pathlib import Path  # noqa: PLC0415
+
+    import pandas as pd  # noqa: PLC0415
+    from matplotlib.animation import FuncAnimation, PillowWriter  # noqa: PLC0415
+
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    steps = dict(steps_by_label)
+    days = sorted(set.intersection(*(set(st["day"].unique()) for st in steps.values())))
+    allst = pd.concat(steps.values())
+    q_max = float(max(allst["Q_alpha"].max(), allst["Q_beta"].max(), 1.0)) * 1.05
+    t_max = float(allst["tau"].max())
+    fig, axes = plt.subplots(1, 3, figsize=figsize)
+    panels = ((r"flow on $\alpha$ [veh/h]", "Q_alpha", q_max),
+              (r"flow on $\beta$ [veh/h]", "Q_beta", q_max),
+              (r"green split $\phi_2$", "phi2", 1.0))
+
+    def draw(day: int) -> None:
+        for ax, (ylabel, col, ymax) in zip(axes, panels):
+            ax.clear()
+            for lab, st in steps.items():
+                d = st[st["day"] == day].sort_values("tau")
+                ax.plot(d["tau"], d[col], color=demand_colour(lab), lw=1.6,
+                        label=str(lab))
+            ax.set_xlim(0, t_max)
+            ax.set_ylim(0, ymax)
+            ax.set_ylabel(ylabel)
+            ax.set_xlabel("time of day [min]")
+            ax.grid(alpha=0.25)
+        axes[2].legend(loc="upper right", frameon=False, fontsize=8)
+        fig.suptitle(f"Day {day}", fontsize=10)
+        fig.tight_layout()
+
+    anim = FuncAnimation(fig, draw, frames=days, interval=1000 / max(fps, 1))
+    anim.save(out_path, writer=PillowWriter(fps=fps), dpi=110)
+    plt.close(fig)
+    return out_path

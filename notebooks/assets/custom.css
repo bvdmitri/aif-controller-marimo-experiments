@@ -1,0 +1,114 @@
+/* Shared look for the experiment notebooks: larger, more readable text,
+   clear headings and simple cards. White background throughout. */
+
+/* Font: keep marimo's own heading font (Lora, a serif) for the titles and use
+   the same font for the main text, so the whole page reads in one typeface. */
+:root {
+  --app-font: var(--marimo-heading-font, "Lora"), "Lora", Georgia, "Times New Roman", serif;
+}
+body, .markdown, .prose, .markdown p, .markdown li, .card, .lead {
+  font-family: var(--app-font) !important;
+}
+
+.markdown, .prose {
+  font-size: 17px;
+  line-height: 1.7;
+  color: #1f2937;
+}
+.markdown h1 {
+  font-size: 2.1rem;
+  font-weight: 700;
+  color: #0b3c5d;
+  margin-bottom: 0.4rem;
+}
+.markdown h2 {           /* sections: "Results", "Try next" */
+  font-size: 1.75rem;
+  font-weight: 650;
+  color: #0b3c5d;
+  margin-top: 2.2rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 2px solid #e5edf3;
+}
+.markdown h3 {           /* numbered subsections: "1. More information..." */
+  font-size: 1.4rem;     /* change this number to resize them */
+  font-weight: 600;
+  color: #0b3c5d;
+  margin-top: 1.6em;
+}
+.markdown h4 {           /* smaller headings: "Watch it happen..." */
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: #0b3c5d;
+}
+
+/* Lead paragraph under the title */
+.lead { font-size: 19px; line-height: 1.65; color: #334155; }
+
+/* Cards */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  margin: 8px 0 4px 0;
+}
+.card {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px 18px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  font-size: 16px;
+  line-height: 1.6;
+  color: #1f2937;
+}
+.card h4 { margin: 0 0 6px 0; font-size: 1.1rem; font-weight: 650; }
+.card .tag { font-size: 13px; color: #64748b; letter-spacing: 0.02em; }
+.card.traveller { border-top: 5px solid #2e7d32; }
+.card.traveller h4 { color: #2e7d32; }
+.card.controller { border-top: 5px solid #e8692e; }
+.card.controller h4 { color: #c2541f; }
+a.card.experiment {
+  display: block;
+  text-decoration: none;
+  border-left: 5px solid #0b6fa4;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+a.card.experiment:hover {
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+  transform: translateY(-2px);
+}
+a.card.experiment h4 { color: #0b3c5d; }
+.card .open { color: #0b6fa4; font-weight: 600; font-size: 14px; }
+
+/* Figure frame */
+.figure-frame {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 10px;
+  background: #ffffff;
+}
+
+/* Experiment cards: two columns, wide and low */
+.card-grid.two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+a.card.experiment { padding: 12px 18px; }
+a.card.experiment .head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+}
+a.card.experiment h4 { margin: 0; }
+a.card.experiment p { margin: 4px 0 0 0; font-size: 15px; line-height: 1.5; }
+@media (max-width: 700px) { .card-grid.two-col { grid-template-columns: 1fr; } }
+
+/* Navigation bar at the top of every notebook */
+.nb-nav {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 6px 0 14px 0; margin-bottom: 8px;
+  border-bottom: 1px solid #e5edf3;
+  font-family: var(--app-font);
+}
+.nb-nav .nav-item {
+  font-size: 14px; padding: 4px 10px; border-radius: 999px;
+  color: #0b3c5d; text-decoration: none; border: 1px solid #dbe5ee;
+  background: #ffffff;
+}
+.nb-nav a.nav-item:hover { background: #eef5fa; }
+.nb-nav .nav-item.current { background: #0b3c5d; color: #ffffff; border-color: #0b3c5d; }

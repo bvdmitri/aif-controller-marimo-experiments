@@ -181,10 +181,16 @@ def _worker_env() -> None:
     )
 
 
-def run_one(cfg: dict) -> str:
-    """Run one config (if not cached) and return its cache path."""
+def run_one(cfg: dict, force: bool = False) -> str:
+    """Run one config (if not cached, or if ``force``) and return its cache path.
+
+    The pickle holds the step, cohort and controller frames; the controller
+    frame carries the controller's belief SD (``SC_belief_sd``) used by the
+    belief-uncertainty figures. Runs cached before the controller frame was
+    saved lack it; ``ensure_controller`` re-runs those.
+    """
     path = run_path(cfg)
-    if path.exists():
+    if path.exists() and not force:
         return str(path)
     from aif_traffic.simulator import run_experiment
     t0 = time.time()
@@ -192,16 +198,18 @@ def run_one(cfg: dict) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     pd.to_pickle({"cfg": cfg, "step": res.step, "cohort": res.cohort,
+                  "controller": res.controller,
                   "elapsed": time.time() - t0}, tmp, compression="gzip")
     tmp.rename(path)
     return str(path)
 
 
-def run_cfgs(cfgs: list[dict], workers: int = 12, label: str = "") -> None:
+def run_cfgs(cfgs: list[dict], workers: int = 12, label: str = "",
+             force: bool = False) -> None:
     todo, seen = [], set()
     for c in cfgs:
         k = cfg_key(c)
-        if k not in seen and not run_path(c).exists():
+        if k not in seen and (force or not run_path(c).exists()):
             todo.append(c)
             seen.add(k)
     if not todo:
@@ -210,7 +218,7 @@ def run_cfgs(cfgs: list[dict], workers: int = 12, label: str = "") -> None:
     t0 = time.time()
     with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"),
                              initializer=_worker_env) as ex:
-        futs = [ex.submit(run_one, c) for c in todo]
+        futs = [ex.submit(run_one, c, force) for c in todo]
         for i, f in enumerate(as_completed(futs), 1):
             f.result()
             if i % max(1, len(todo) // 10) == 0 or i == len(todo):
@@ -219,6 +227,21 @@ def run_cfgs(cfgs: list[dict], workers: int = 12, label: str = "") -> None:
 
 def load(cfg: dict) -> dict:
     return pd.read_pickle(run_path(cfg), compression="gzip")
+
+
+def ensure_controller(cfgs: list[dict], workers: int = 12, label: str = "") -> None:
+    """Make every run in ``cfgs`` exist with its controller frame.
+
+    Missing runs are computed; cached runs from before the controller frame
+    was saved are re-run (same config, same seed, so the step and cohort
+    frames are reproduced and only the controller frame is added).
+    """
+    run_cfgs(cfgs, workers, label)
+    stale = [c for c in cfgs if "controller" not in load(c)]
+    if stale:
+        print(f"[{label}] {len(stale)} cached runs lack the controller frame; re-running",
+              flush=True)
+        run_cfgs(stale, workers, label + " (controller frame)", force=True)
 
 
 # --------------------------------------------------------------------------

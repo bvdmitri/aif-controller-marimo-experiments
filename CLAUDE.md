@@ -60,7 +60,7 @@ notebooks.
     bit-identical to no information. (Compliance, being human-level trust toward an
     assistant agent, is likewise deferred to that future paper, not a paper
     experiment here.)
-  - The Experiment 3 notebook (`03_information_communication.py`) picks the channel
+  - The information notebook (`02_information_communication.py`) picks the channel
     via the `nc.comm_mechanism()` dropdown (Disable / Extra observations [default] /
     Belief sharing / Both); the **extra-observations** channel is the paper's
     Experiment-3 story, belief sharing is the off-by-default exploratory option
@@ -116,7 +116,9 @@ notebooks.
   `params.with_learn_obs_noise(False)`) to recover the fixed-noise IWAI-verbatim
   smoother.
 - **`explainers.py` is part of the spec.** Each simulation notebook ends with a
-  "How the simulation actually works" cell rendered from `notebook_explainer`.
+  collapsed "The model in brief" box rendered from `model_in_brief` (short, only
+  what that experiment needs, pointing to the paper for the full model).
+  Notebooks not yet converted still end with the long `notebook_explainer` cell.
   When you change the per-day loop, the controller's generative model /
   preference / EFE, or the belief update, update `explainers.py` in the same
   commit. The same module also owns the per-chart reading guide (`CHART_GUIDE`,
@@ -125,9 +127,9 @@ notebooks.
   `explainers.CHART_GUIDE`.** Every figure rendered in an experiment notebook is
   displayed through `notebook_io.figure_block("<plot_fn>", fig)`, which renders a
   **centred** caption-above-figure block; the caption text is generated from the
-  chart's `CHART_GUIDE` entry (`{title, what, read, slider}`), and the *same*
-  registry generates the end-of-notebook "How to read the charts" section
-  (`charts_section`), so the two never drift. **Never write a figure's reading
+  chart's `CHART_GUIDE` entry (`{title, what, read, slider}`). The caption next
+  to the figure is the only place the reading guide appears on a converted page
+  (no end-of-page chart list, so nothing is repeated). **Never write a figure's reading
   guidance inline**; add or change it once in `CHART_GUIDE`, and list the chart
   in `NOTEBOOK_CHARTS[nb_id]`. Captions must be **descriptive**: say *what is on
   screen and how to read it* ("if you see X, that is Y"); they must **not** assert
@@ -211,7 +213,7 @@ a human or another agent can read it back):
 ## Notebooks
 
 The experiment notebooks mirror the paper's Experiment section (explainer IDs in
-`explainers.py` match the filenames):
+`explainers.py` match the filenames). The menu (files `00`-`04` in `notebooks/`, served as the gallery) follows the paper's Section 5 order, one notebook per subsection:
 
 - `00_introduction.py`: markdown landing page (two-layer model, two
   communication channels, the experiments).
@@ -223,28 +225,28 @@ The experiment notebooks mirror the paper's Experiment section (explainer IDs in
   `plot_signal_day`, `plot_green_split_heatmap`, `plot_daily_system_cost`,
   `plot_route_share_over_days`, optional `animate_days`). No controller→traveller
   signal is used.
-- `02_controller_benchmark.py`: **Experiment 2** (paper Section 5.5): runs the
-  paper's benchmark roster (`aif_traffic.benchmark`: FT1 to FT3, PI*, RF/RF*,
-  MP, RW*, AC, AIF) and compares them (`plotting/comparison.py`): day-series,
-  the change against AIF, within-day queues, per-controller green-split
-  heatmaps, a `controller_summary` table, the paper's ten-seed tables rebuilt
-  from `experiments/results/summary.csv`, and an optional faceted gif.
-- `03_information_communication.py`: **Experiment 3**: fix the AIF controller and
+- `02_information_communication.py`: paper Section 5.3: fix the AIF controller and
   sweep the **extra-observations** settings BL/CG/SN/CG+SN/LC/LC+SN via
   `with_extra_observations(...)` (the relayed *realised* queue / green split of
   non-chosen routes), overlaying outcomes and belief uncertainty
   (`plot_sweep_metrics`) plus per-day route-choice heatmaps
   (`plot_route_choice_heatmaps`). The dropdown can also run the parked
   belief-sharing channel (QB/SP) for exploration.
-- `04_perfect_information.py`: **Experiment 4** (partly beyond the paper): the
-  stored PI* plans, PI* against AIF, plan transfer across demand levels
-  (exploratory) and a reduced live plan search (`aif_traffic.pi_tuning`).
-- `05_robustness.py`: **Experiment 5** (paper Section 5.4, Robustness): fix the
+- `03_varying_demand.py`: paper Section 5.4 (Robustness under Varying Demand): fix the
   AIF controller and sweep the peak-demand scale `{0.8, 1.0, 1.2, 1.4}`, one line
   per scale. Renders `plot_within_day_by_demand` (within-day
   `Q_alpha`/`Q_beta`/`phi_2`) and `plot_across_day_by_demand` (daily
   `P_alpha`/`phi_2`/system cost with the controller's cost-belief SD on a right
   axis).
+- `04_benchmark_controllers.py`: paper Section 5.5: runs the
+  paper's benchmark roster (`aif_traffic.benchmark`: FT1 to FT3, PI*, RF/RF*,
+  MP, RW*, AC, AIF) and compares them (`plotting/comparison.py`): day-series,
+  the change against AIF, within-day queues, per-controller green-split
+  heatmaps, a `controller_summary` table, the paper's ten-seed tables rebuilt
+  from `experiments/results/summary.csv`, and an optional faceted gif.
+- `notebooks_extra/perfect_information.py` (partly beyond the paper, not in the menu; to be folded into `04_benchmark_controllers.py` as a collapsed section): the
+  stored PI* plans, PI* against AIF, plan transfer across demand levels
+  (exploratory) and a reduced live plan search (`aif_traffic.pi_tuning`).
 
 Heavy per-experiment analysis charts (e.g. Experiment 3's route-choice heatmaps)
 are scaffolded but not all built yet.

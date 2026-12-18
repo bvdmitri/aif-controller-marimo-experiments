@@ -75,7 +75,7 @@ queue it already has. The anticipatory controller predicts ahead but optimises a
 of the split, so it chatters between near-equivalent settings; the Active Inference controller
 propagates a full belief over the within-day queue trajectory and settles. At full paper scale (90
 days, 2000 travellers) the same ordering holds and the last two separate further (see
-`notebooks/02_controller_benchmark.py`).
+`notebooks/04_benchmark_controllers.py`).
 
 This ordering is for these four controllers only. The paper also reports a perfect information
 baseline: the best constant or three-period fixed-time plan, tuned with knowledge of the demand. It
@@ -135,17 +135,17 @@ This writes vector PDFs and an `INDEX.md` into `paper_figures/`; the PDFs drop s
 |---|---|
 | Fig. 3 day-to-day learning profiles | `notebooks/01_coordination_mechanism.py` |
 | Fig. 4 within-day coupled profiles | `scripts/export_paper_figures.py` (export-only) |
-| Fig. 5 belief uncertainty by setting (BL, CG, SN, CG+SN, LC) | `scripts/export_paper_figures.py` (also in `notebooks/03_information_communication.py`) |
+| Fig. 5 belief uncertainty by setting (BL, CG, SN, CG+SN, LC) | `scripts/export_paper_figures.py` (also in `notebooks/02_information_communication.py`) |
 | Fig. 6 queue `L2` heatmaps by setting (BL, CG, SN, CG+SN, LC) | `scripts/export_paper_figures.py` (export-only) |
 | Fig. 7 system cost by setting (ten seeds) | `experiments/paper_figures.py` |
-| Figs. 8–9 robustness to demand | `notebooks/05_robustness.py` |
+| Figs. 8–9 robustness to demand | `notebooks/03_varying_demand.py` |
 | Figs. 10–12 controller comparison | `experiments/paper_figures.py` |
 | Table 3 belief-level mechanism (ten seeds) | `experiments/results/summary.csv` (I6 runs) |
 | Table 5 controller metrics | `experiments/paper_tables.py` |
 | Table 6 cost relative to the perfect information baseline by demand level | `experiments/paper_tables.py` |
 | Tables B.2–B.3 tuned benchmark settings, same-day forecast | `experiments/paper_tables.py` |
 | Table A.1 hyperparameters | `src/aif_traffic/parameters.py` (the single source of truth) |
-| Not in the paper: tuned PI plans in isolation, plan transfer across demand levels, live plan search | `notebooks/04_perfect_information.py` (exploratory) |
+| Not in the paper: tuned PI plans in isolation, plan transfer across demand levels, live plan search | `notebooks_extra/perfect_information.py` (exploratory; to be folded into `04_benchmark_controllers`) |
 
 The controller comparison (Figs. 10–12, Tables 5, 6, B.2 and B.3) is computed by the cached
 multi-seed runner in `experiments/`: ten evaluation seeds (42–51), every free benchmark parameter tuned
@@ -159,9 +159,9 @@ uv run python experiments/paper_tables.py                 # Tables 5, 6, B.2, B.
 uv run python experiments/paper_figures.py                # Figs. 7, 10-12 -> experiments/paper/
 ```
 
-Notebooks are `00_introduction`, `01_coordination_mechanism`, `02_controller_benchmark`,
-`03_information_communication`, `04_perfect_information`, and `05_robustness`.
-`04_perfect_information` goes beyond the paper. It shows the stored PI plans
+Notebooks follow the paper's Section 5: `00_introduction`, `01_coordination_mechanism` (5.2),
+`02_information_communication` (5.3), `03_varying_demand` (5.4) and `04_benchmark_controllers` (5.5).
+`notebooks_extra/perfect_information` goes beyond the paper and is not in the menu. It shows the stored PI plans
 (`experiments/results/chosen.json`) and runs PI against AIF at one demand level. It also runs a plan
 tuned at one demand level at another, and repeats a reduced version of the plan search live
 (`src/aif_traffic/pi_tuning.py`: one tuning seed and a separate evaluation seed, one start, a 0.05 or

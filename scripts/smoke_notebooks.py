@@ -37,6 +37,7 @@ from aif_traffic.parameters import (
     SimParams,
 )
 from aif_traffic.plotting import (
+    plot_within_day_profile,
     plot_across_day_by_demand,
     plot_belief_reality_queues,
     plot_co_adaptation,
@@ -147,6 +148,11 @@ def smoke_mechanism() -> None:
     _save_figure(plot_co_adaptation(res.step), "co_adaptation.png")
     _save_figure(plot_learning_uncertainty(res.cohort, res.controller),
                  "learning_uncertainty.png")
+    _save_figure(plot_learning_uncertainty(res.cohort, res.controller,
+                                           side_by_side=True),
+                 "learning_uncertainty_row.png")
+    _save_figure(plot_within_day_profile(res.step, res.snapshots, params),
+                 "within_day_profile.png")
 
 
 def smoke_stationary() -> None:

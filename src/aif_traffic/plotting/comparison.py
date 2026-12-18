@@ -22,6 +22,7 @@ import pandas as pd
 from matplotlib.lines import Line2D
 
 from .network import _edges
+from .palette import PHI_CMAP, PHI_VMAX, PHI_VMIN
 from .palette import (
     CTRL_ABBR,
     controller_colour,
@@ -283,7 +284,11 @@ def plot_green_split_heatmaps_by_controller(
     n = len(pivots)
     nc = max(1, min(int(ncols), n))
     nr = int(np.ceil(n / nc))
-    vmax = float(max(np.nanmax(hm.to_numpy(dtype=float)) for _n, hm in pivots))
+    if value.startswith("phi"):
+        cmap, vmin, vmax = PHI_CMAP, PHI_VMIN, PHI_VMAX
+    else:
+        cmap, vmin = "viridis", 0.0
+        vmax = float(max(np.nanmax(hm.to_numpy(dtype=float)) for _n, hm in pivots))
     # Authored at the display width (the paper style's equals its text width):
     # the square panels would otherwise be spread apart when the notebook widens
     # the figure to its column.
@@ -296,7 +301,7 @@ def plot_green_split_heatmaps_by_controller(
         taus = hm.index.to_numpy(dtype=float)
         days = hm.columns.to_numpy(dtype=float)
         im = ax.pcolormesh(_edges(days), _edges(taus), hm.values,
-                           cmap="viridis", vmin=0.0, vmax=vmax, shading="flat",
+                           cmap=cmap, vmin=vmin, vmax=vmax, shading="flat",
                            edgecolors="face", linewidth=0.0,
                            rasterized=True)
         ax.set_box_aspect(1)

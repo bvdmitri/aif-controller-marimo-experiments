@@ -9,20 +9,31 @@ import pandas as pd
 from matplotlib.colors import Normalize
 from matplotlib.patches import FancyArrowPatch
 
+from .palette import PHI_CMAP, PHI_VMAX, PHI_VMIN, route_colour
 from .primitives import text_w
 
 # Fixed layout for the default 7-link intersection network (paper figure
 # ``intersection_network_v2``): A--n1--nX--n3--B on a horizontal axis, with the
 # C--D stream crossing vertically at the signalised junction nX.
+# Nodes spaced 3 units apart so each link has room for its label.
 _NODE_POS = {
-    "A": (0.0, 0.0), "n1": (2.0, 0.0), "nX": (4.0, 0.0),
-    "n3": (6.0, 0.0), "B": (8.0, 0.0), "C": (4.0, 2.4), "D": (4.0, -2.4),
+    "A": (0.0, 0.0), "n1": (3.0, 0.0), "nX": (6.0, 0.0),
+    "n3": (9.0, 0.0), "B": (12.0, 0.0), "C": (6.0, 3.2), "D": (6.0, -3.2),
 }
 _LINK_FROM_TO = {
     1: ("A", "n1"), 2: ("n1", "nX"), 3: ("nX", "n3"), 4: ("n3", "B"),
     5: ("n1", "n3"), 6: ("C", "nX"), 7: ("nX", "D"),
 }
 _BYPASS_LINK = 5  # drawn as an arc above the axis
+# Label anchors (x, y, ha, va): each label grows away from its arrow, so a
+# larger ``scale`` never pushes it onto a link. Horizontal links: below the
+# arrow; bypass: above its arc; C--D links: to the right, away from the junction.
+_LABEL_POS = {
+    1: (1.5, -0.32, "center", "top"), 2: (4.5, -0.32, "center", "top"),
+    3: (7.5, -0.32, "center", "top"), 4: (10.5, -0.32, "center", "top"),
+    5: (3.4, 0.95, "center", "bottom"),
+    6: (6.45, 2.05, "left", "center"), 7: (6.45, -2.2, "left", "center"),
+}
 
 
 def _edges(v: np.ndarray) -> np.ndarray:
@@ -51,15 +62,15 @@ def plot_signal_day(step: pd.DataFrame, day: int | None = None, *,
     fig, (ax_q, ax_phi) = plt.subplots(
         2, 1, figsize=(text_w(), text_w() * 0.9), sharex=True,
     )
-    ax_q.plot(d["tau"], d["L2"], color="tab:blue", label=r"$L_2$ (A--B)")
-    ax_q.plot(d["tau"], d["L6"], color="tab:orange", label=r"$L_6$ (C--D)")
+    ax_q.plot(d["tau"], d["L2"], color=route_colour("alpha"), label=r"$L_2$ (A--B)")
+    ax_q.plot(d["tau"], d["L6"], color=route_colour("gamma"), label=r"$L_6$ (C--D)")
     ax_q.set_ylabel("queue [veh]")
     ax_q.set_title(f"Signalised-link queues and green split (day {day})")
     ax_q.legend()
     ax_q.grid(alpha=0.25)
 
-    ax_phi.plot(d["tau"], d["phi2"], color="tab:blue", label=r"$\phi_2$")
-    ax_phi.plot(d["tau"], d["phi6"], color="tab:orange", label=r"$\phi_6$")
+    ax_phi.plot(d["tau"], d["phi2"], color=route_colour("alpha"), label=r"$\phi_2$")
+    ax_phi.plot(d["tau"], d["phi6"], color=route_colour("gamma"), label=r"$\phi_6$")
     ax_phi.set_xlabel("time of day [min]")
     ax_phi.set_ylabel("green fraction")
     ax_phi.legend()
@@ -99,8 +110,8 @@ def plot_queue_belief_day(step: pd.DataFrame, day: int | None = None, *,
         2, 1, figsize=(text_w(), text_w() * 0.9), sharex=True,
     )
     panels = [
-        (axes[0], "L2", "tab:blue", r"$L_2$ (A--B)"),
-        (axes[1], "L6", "tab:orange", r"$L_6$ (C--D)"),
+        (axes[0], "L2", route_colour("alpha"), r"$L_2$ (A--B)"),
+        (axes[1], "L6", route_colour("gamma"), r"$L_6$ (C--D)"),
     ]
     for ax, link, color, label in panels:
         ax.plot(d["tau"], d[link], color=color, label=f"{label} realised")
@@ -147,9 +158,9 @@ def plot_learned_obs_noise(controller: pd.DataFrame):
     c = c.sort_values("day")
     fig, ax = plt.subplots(figsize=(text_w(), text_w() * 0.5))
     if "sigma_obs_l2" in c.columns:
-        ax.plot(c["day"], c["sigma_obs_l2"], color="tab:blue",
+        ax.plot(c["day"], c["sigma_obs_l2"], color=route_colour("alpha"),
                 label=r"learned $\sigma_{obs}$, $L_2$ (A--B)")
-        ax.plot(c["day"], c["sigma_obs_l6"], color="tab:orange",
+        ax.plot(c["day"], c["sigma_obs_l6"], color=route_colour("gamma"),
                 label=r"learned $\sigma_{obs}$, $L_6$ (C--D)")
     ax.set_xlabel("day")
     ax.set_ylabel(r"obs-noise SD [veh]")
@@ -180,9 +191,9 @@ def plot_route_flows(step: pd.DataFrame, day: int | None = None, *,
 
     fig, ax = plt.subplots(figsize=(text_w(), text_w() * 0.55))
     ax.plot(tau, total_ab, color="0.6", ls="--", label=r"$Q_{AB}$")
-    ax.plot(tau, d["Q_alpha"], color="tab:blue", label=r"$Q_\alpha$")
-    ax.plot(tau, d["Q_beta"], color="tab:green", label=r"$Q_\beta$")
-    ax.plot(tau, d["Q_gamma"], color="tab:orange", label=r"$Q_{CD}$")
+    ax.plot(tau, d["Q_alpha"], color=route_colour("alpha"), label=r"$Q_\alpha$")
+    ax.plot(tau, d["Q_beta"], color=route_colour("beta"), label=r"$Q_\beta$")
+    ax.plot(tau, d["Q_gamma"], color=route_colour("gamma"), label=r"$Q_{CD}$")
     ax.set_xlabel("time of day [min]")
     ax.set_ylabel("traveller flow [veh/h]")
     ax.set_title(f"Per-route traveller flow (day {day})")
@@ -241,17 +252,17 @@ def plot_day_overview_grid(step: pd.DataFrame, *, days=None):
         tau = d["tau"].to_numpy(dtype=float)
 
         ax = axes[0][j]
-        ax.plot(tau, d["L2"], color="tab:blue", label=r"$L_2$ (A--B)")
-        ax.plot(tau, d["L6"], color="tab:orange", label=r"$L_6$ (C--D)")
+        ax.plot(tau, d["L2"], color=route_colour("alpha"), label=r"$L_2$ (A--B)")
+        ax.plot(tau, d["L6"], color=route_colour("gamma"), label=r"$L_6$ (C--D)")
         ax.set_ylim(0, qmax * 1.05 if qmax > 0 else 1.0)
         ax.set_title(f"day {day}", fontsize=9)
 
         ax = axes[1][j]
-        ax.plot(tau, d["phi2"], color="tab:blue", label=r"$\phi_2$")
-        ax.plot(tau, d["phi6"], color="tab:orange", label=r"$\phi_6$")
+        ax.plot(tau, d["phi2"], color=route_colour("alpha"), label=r"$\phi_2$")
+        ax.plot(tau, d["phi6"], color=route_colour("gamma"), label=r"$\phi_6$")
         ax.set_ylim(0, 1.0)
 
-        for r, link, color in ((2, "L2", "tab:blue"), (3, "L6", "tab:orange")):
+        for r, link, color in ((2, "L2", route_colour("alpha")), (3, "L6", route_colour("gamma"))):
             ax = axes[r][j]
             ax.plot(tau, d[link], color=color, label="realised")
             mucol = f"{link}_belief_mu"
@@ -319,61 +330,63 @@ def _network_color_scale(scale_df: pd.DataFrame, net, color_by: str):
     return cmap, clabel, vmax
 
 
-def _render_network_axes(ax, row, net, norm, cmap, color_by: str) -> None:
+def _render_network_axes(ax, row, net, norm, cmap, color_by: str,
+                         scale: float = 1.0, stretch: bool = False) -> None:
     """Draw one network-state frame (links + labels + nodes) onto ``ax``.
 
     Pure drawing of the graph for a single ``(day, tau)`` ``row``: link arrows
     coloured by the selected metric, per-link labels (flow / queue / green
     split) and the OD/junction nodes. Sets the aspect, hides the axis and pins
     the limits. Shared by the static plot and the animation so the layout is
-    defined once.
+    defined once. ``scale`` enlarges the nodes, arrows and text together.
     """
+    k = float(scale)
     flows = _link_flows(row, net)
     queues = {lid: float(row[f"L{lid}"]) for lid in net.link_ids}
     phi = {2: float(row["phi2"]), 6: float(row["phi6"])}
     values = queues if color_by == "queue" else flows
 
-    ax.set_aspect("equal")
+    # ``stretch`` lets the drawing fill a frame of any shape (nodes stay round,
+    # links get longer or shorter) instead of keeping the network's proportions.
+    ax.set_aspect("auto" if stretch else "equal")
     ax.axis("off")
 
     for lid, (a, b) in _LINK_FROM_TO.items():
         (x0, y0), (x1, y1) = _NODE_POS[a], _NODE_POS[b]
         colour = cmap(norm(values[lid]))
         # Bypass arcs above the axis (matching the paper figure); rad<0 bows up.
-        arc = -0.45 if lid == _BYPASS_LINK else 0.0
+        arc = -0.3 if lid == _BYPASS_LINK else 0.0
         ax.add_patch(FancyArrowPatch(
             (x0, y0), (x1, y1),
             connectionstyle=f"arc3,rad={arc}",
-            arrowstyle="-|>", mutation_scale=14,
-            linewidth=3.0, color=colour, shrinkA=12, shrinkB=12, zorder=1,
+            arrowstyle="-|>", mutation_scale=14 * k,
+            linewidth=3.0 * k, color=colour, shrinkA=12 * k, shrinkB=12 * k,
+            zorder=1,
         ))
-        # Label position: left part of the arc for the bypass (clear of the
-        # vertical C--D links), perpendicular offset otherwise.
-        mx, my = (x0 + x1) / 2.0, (y0 + y1) / 2.0
-        dx, dy = x1 - x0, y1 - y0
-        length = np.hypot(dx, dy) or 1.0
-        nx, ny = -dy / length, dx / length  # unit normal
-        if lid == _BYPASS_LINK:
-            mx, my, off = mx - 1.0, my + 0.95, (0.0, 0.0)
-        else:
-            off = (nx * 0.34, ny * 0.34)
-        label = f"L{lid}\n{flows[lid]:.0f} veh/h\nq={queues[lid]:.0f}"
+        mx, my, ha, va = _LABEL_POS[lid]
+        label = f"L{lid}  q={queues[lid]:.0f}\n{flows[lid]:.0f} veh/h"
         if lid in phi:
             label += f"\n$\\phi$={phi[lid]:.2f}"
-        ax.text(mx + off[0], my + off[1], label, ha="center", va="center",
-                fontsize=6.5, zorder=3,
-                bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="#cccccc",
-                          alpha=0.85, lw=0.5))
+        ax.text(mx, my, label, ha=ha, va=va, fontsize=6.5 * k, zorder=3,
+                linespacing=1.1,
+                bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="#cccccc",
+                          alpha=0.9, lw=0.5))
 
     for name, (x, y) in _NODE_POS.items():
         is_od = name in ("A", "B", "C", "D")
-        ax.scatter([x], [y], s=380 if is_od else 200,
+        ax.scatter([x], [y], s=(380 if is_od else 200) * k * k,
                    c="#1f4e79" if is_od else "#888888", zorder=2)
         ax.text(x, y, name, ha="center", va="center", color="white",
-                fontsize=8, fontweight="bold", zorder=4)
+                fontsize=8 * k, fontweight="bold", zorder=4)
 
-    ax.set_xlim(-1.0, 9.0)
-    ax.set_ylim(-3.2, 3.2)
+    ax.set_xlim(-0.8, 12.8)
+    ax.set_ylim(-3.8, 3.8)
+
+
+def network_color_max(steps, net, color_by: str = "travellers") -> float:
+    """The top of a colour scale shared by several runs: the largest flow (or
+    queue) on any link in any of the given step frames."""
+    return max(_network_color_scale(st, net, color_by)[2] for st in steps)
 
 
 def plot_network_state(
@@ -385,8 +398,19 @@ def plot_network_state(
     *,
     seed: int | None = None,
     shared_scale: bool = True,
+    scale: float = 1.0,
+    figsize: tuple[float, float] | None = None,
+    vmax: float | None = None,
+    title: str | None = None,
 ):
     """Node-edge diagram of the network at one day and time of day.
+
+    ``vmax`` fixes the top of the colour scale (e.g. the largest value over
+    several runs, see :func:`network_color_max`, so their graphs compare);
+    ``title`` replaces the default title.
+
+    ``scale`` enlarges the nodes, arrows and all text together; ``figsize``
+    (width, height in inches) overrides the default frame.
 
     Each link is coloured and labelled by either the traveller flow
     (``color_by="travellers"``, veh/h) or the queue length
@@ -422,21 +446,27 @@ def plot_network_state(
     # Normalise the colour scale to the day's maximum, or (default) the global
     # maximum across all recorded days so snapshots are comparable across days.
     scale_df = sd if shared_scale else day_df
-    cmap, clabel, vmax = _network_color_scale(scale_df, net, color_by)
+    cmap, clabel, _vmax = _network_color_scale(scale_df, net, color_by)
+    vmax = _vmax if vmax is None else float(vmax)
     norm = Normalize(vmin=0.0, vmax=max(vmax, 1e-6))
 
-    fig, ax = plt.subplots(figsize=(text_w() * 1.35, text_w() * 0.85))
-    _render_network_axes(ax, row, net, norm, cmap, color_by)
+    fig, ax = plt.subplots(
+        figsize=figsize or (text_w() * 1.35, text_w() * 0.88))
+    _render_network_axes(ax, row, net, norm, cmap, color_by, scale=scale)
 
     sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
     sm.set_array([])
-    fig.colorbar(sm, ax=ax, label=clabel, fraction=0.04, pad=0.02)
+    cb = fig.colorbar(sm, ax=ax, orientation="horizontal", fraction=0.05,
+                      pad=0.02)
+    cb.set_label(clabel, fontsize=7 * scale)
+    cb.ax.tick_params(labelsize=6.5 * scale)
 
     ax.set_title(
+        title if title is not None else
         f"Network state, day {day}, t = {tau} min\n"
         f"green split $\\phi_2$={phi[2]:.2f}, $\\phi_6$={phi[6]:.2f}   "
         f"(colour: {color_by})",
-        fontsize=8,
+        fontsize=8 * scale,
     )
     fig.tight_layout()
     return fig
@@ -457,10 +487,8 @@ def plot_green_split_heatmap(
     days = hm.columns.to_numpy(dtype=float)
 
     is_phi = value.startswith("phi")
-    cmap = "viridis" if is_phi else "magma"
-    vmin, vmax = (0.0, None)
-    if is_phi:
-        vmax = float(sd["phi2"].max() + sd["phi6"].max())  # = phi_sat
+    cmap = PHI_CMAP if is_phi else "magma"
+    vmin, vmax = (PHI_VMIN, PHI_VMAX) if is_phi else (0.0, None)
 
     fig, ax = plt.subplots(figsize=(text_w(), text_w() * 0.62))
     im = ax.pcolormesh(
@@ -499,7 +527,7 @@ def plot_route_share_over_days(step: pd.DataFrame):
         lambda x: (x["Q_alpha"].sum() / max(x["Q_alpha"].sum() + x["Q_beta"].sum(), 1e-9))
     )
     fig, ax = plt.subplots(figsize=(text_w(), text_w() * 3.5 / 5.0))
-    ax.plot(g.index, g.values, color="tab:blue", marker="o", markersize=3)
+    ax.plot(g.index, g.values, color=route_colour("alpha"), marker="o", markersize=3)
     ax.set_xlabel("day")
     ax.set_ylabel(r"share on route $\alpha$")
     ax.set_ylim(0, 1)

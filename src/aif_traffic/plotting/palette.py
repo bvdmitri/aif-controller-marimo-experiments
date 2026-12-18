@@ -74,10 +74,11 @@ _CTRL_COLOURS_MARIMO: dict[str, str] = {
 
 # --- routes -----------------------------------------------------------------
 # Match the colours already used by ``plot_route_flows`` / the demand plot.
+# One palette for the paper and the dashboard (the paper's Fig. 3 and 4 hues).
 _ROUTE_COLOURS_MARIMO: dict[str, str] = {
-    "alpha": "tab:blue",    # A--B intersection route (traverses signalised L2)
-    "beta": "tab:green",    # A--B bypass route (unsignalised)
-    "gamma": "tab:orange",  # exogenous C--D stream (traverses signalised L6)
+    "alpha": "#2D7DD2",   # blue: A--B intersection route (traverses signalised L2)
+    "beta": "#F45B69",    # coral: A--B bypass route (traverses L5)
+    "gamma": "#F9A620",   # amber: exogenous C--D stream (traverses signalised L6)
 }
 
 # --- controller signal (green split phi_2) ----------------------------------
@@ -86,7 +87,15 @@ _ROUTE_COLOURS_MARIMO: dict[str, str] = {
 # not a traveller route) but served through the same override seam so the paper
 # style can give it a distinct vivid hue instead of the on-screen grey. Keyed
 # ``"phi2"`` under the ``"signal"`` override kind.
-_SIGNAL_COLOUR_MARIMO: str = "0.25"   # dark grey on screen
+_SIGNAL_COLOUR_MARIMO: str = "#2BA84A"   # green, as in the paper
+
+# --- green-split heatmaps ----------------------------------------------------
+# One diverging map and range for every phi_2 heatmap (paper and dashboard):
+# the middle (0.45, the even split of the usable green) is white, so blue means
+# less green for A--B than an even split and red means more.
+PHI_CMAP: str = "coolwarm"
+PHI_VMIN: float = 0.1
+PHI_VMAX: float = 0.8
 
 # --- information-communication settings (Experiment 3) ----------------------
 COMM_ORDER: tuple[str, ...] = ("BL", "CG", "SN", "CG+SN", "LC", "LC+SN")
@@ -97,14 +106,21 @@ COMM_LABELS: dict[str, str] = {
     "CG+SN": "Route congestion + signal control (CG+SN)",
     "LC": "Live congestion (LC)",
     "LC+SN": "Live congestion + signal control (LC+SN)",
+    "QB": "Controller queue belief (QB)",
+    "SP": "Controller split plan (SP)",
+    "QB+SP": "Queue belief + split plan (QB+SP)",
 }
 _COMM_COLOURS_MARIMO: dict[str, str] = {
-    "BL": "#9e9e9e",     # grey, the reference
-    "CG": "#4393c3",     # blue
-    "SN": "#d6604d",     # red
-    "CG+SN": "#762a83",  # purple
+    "BL": "#666666",     # grey, the reference
+    "CG": "#0072B2",     # blue
+    "SN": "#D55E00",     # vermillion
+    "CG+SN": "#CC79A7",  # reddish purple
     "LC": "#1b7837",     # dark green (live, within-day queue information)
     "LC+SN": "#b8860b",  # dark gold
+    # Belief sharing (beyond the paper): the controller's own forecast.
+    "QB": "#117733",     # dark green
+    "SP": "#882255",     # wine
+    "QB+SP": "#44AA99",  # teal
 }
 
 
@@ -135,6 +151,9 @@ _COMM_LINESTYLES: dict[str, str] = {
     "CG+SN": "-.",   # dash-dot
     "LC": (0, (5, 1.5)),        # long dash
     "LC+SN": (0, (3, 1, 1, 1)),  # dash-dot-dot
+    "QB": "--",
+    "SP": "-.",
+    "QB+SP": "-",
 }
 _ROUTE_LINESTYLES: dict[str, str] = {
     "alpha": "-",    # solid (A--B intersection)
@@ -176,6 +195,32 @@ def sweep_linestyle(i: int):
 def controller_label(name: str, *, abbr: bool = False) -> str:
     table = CTRL_ABBR if abbr else CTRL_LABELS
     return table.get(name, name)
+
+
+# Link -> the route (or stream) it carries, for link-level series (queues,
+# green splits) so a link always has its route's colour.
+_LINK_ROUTE: dict[str, str] = {"L2": "alpha", "L5": "beta", "L6": "gamma"}
+
+
+def link_colour(link: str) -> str:
+    """Colour of a link-level series (``"L2"``, ``"L5"``, ``"L6"``), the colour
+    of the route that uses the link."""
+    return route_colour(_LINK_ROUTE.get(link, link))
+
+
+def demand_scale_of(label) -> float:
+    """The demand scale of a label such as ``"1.2x"``, ``"x1.2"`` or ``1.2``."""
+    return float(str(label).lower().replace("x", "").replace("×", "").strip())
+
+
+def demand_colour(label):
+    """Fixed colour of a demand level, whatever levels are run together: the
+    viridis ramp of the paper's Fig. 7 and 8 (0.8x to 1.4x at 0.1 to 0.9),
+    extended to 0.6x (darkest) and 1.6x (yellow)."""
+    import matplotlib.pyplot as plt  # noqa: PLC0415
+
+    pos = 0.1 + (demand_scale_of(label) - 0.8) / 0.6 * 0.8
+    return plt.get_cmap("viridis")(min(max(pos, 0.0), 1.0))
 
 
 def route_colour(name: str) -> str:

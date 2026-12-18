@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.lines import Line2D
 
+from .palette import comm_linestyle
 from .palette import (
     COMM_ORDER,
     comm_colour,
@@ -448,6 +449,7 @@ def plot_within_day_communication(
     *,
     day: int | None = None,
     seed: int | None = None,
+    figsize: tuple[float, float] | None = None,
 ):
     """Within-day realised-vs-belief profiles overlaid across the communication
     settings, for one inspected ``day`` (defaults to the last).
@@ -481,7 +483,8 @@ def plot_within_day_communication(
     # Rows: (realised column, belief accessor, is-TT-belief-a-per-minute-profile,
     # y-label). Columns: 0 = realised, 1 = belief.
     fig, axes = plt.subplots(
-        4, 2, figsize=(text_w(), text_w() * 0.9), sharex=True, sharey="row",
+        4, 2, figsize=figsize or (text_w(), text_w() * 0.9), sharex=True,
+        sharey="row",
     )
     # The raw per-minute realised series (~300 points) is dense and noisy, so
     # draw it thin and semi-transparent; it reads as a light noise cloud while
@@ -500,23 +503,25 @@ def plot_within_day_communication(
             continue
         tau = dd["tau"].to_numpy(dtype=float)
         c = colours[str(lab)]
+        ls = comm_linestyle(str(lab))
+        lwl = 1.8 if str(lab) == "BL" else 1.3
         snap = (res.snapshots or {}).get((sample_seed, d_use))
         prof = _belief_profile_by_minute(snap, dt_min) if snap is not None else None
         for r, (real_col, bel_col, from_prof, _ylab) in enumerate(row_specs):
-            axes[r][0].plot(tau, dd[real_col].to_numpy(), color=c,
-                            linewidth=raw_lw, alpha=raw_alpha,
+            axes[r][0].plot(tau, dd[real_col].to_numpy(), color=c, ls=ls,
+                            linewidth=lwl, alpha=raw_alpha,
                             label=comm_label(str(lab)))
             if from_prof:
                 if prof is not None:
                     axes[r][1].plot(prof.index.to_numpy(),
-                                    prof[bel_col].to_numpy(), color=c,
-                                    linewidth=raw_lw, alpha=raw_alpha)
+                                    prof[bel_col].to_numpy(), color=c, ls=ls,
+                                    linewidth=lwl, alpha=raw_alpha)
             elif bel_col in dd.columns and dd[bel_col].notna().any():
-                axes[r][1].plot(tau, dd[bel_col].to_numpy(), color=c,
-                                linewidth=raw_lw, alpha=raw_alpha)
+                axes[r][1].plot(tau, dd[bel_col].to_numpy(), color=c, ls=ls,
+                                linewidth=lwl, alpha=raw_alpha)
 
-    axes[0][0].set_title("realised", fontsize=8)
-    axes[0][1].set_title("belief", fontsize=8)
+    axes[0][0].set_title(f"realised, day {d_use}", fontsize=9)
+    axes[0][1].set_title(f"belief, day {d_use}", fontsize=9)
     for r, (_, _, _, ylab) in enumerate(row_specs):
         axes[r][0].set_ylabel(ylab)
     for ax in axes[-1]:
@@ -528,11 +533,13 @@ def plot_within_day_communication(
     # Full-weight legend swatches (the plotted realised lines are deliberately
     # faint, which would otherwise make the legend hard to read).
     handles = [Line2D([0], [0], color=colours[str(lab)], linewidth=1.8,
+                      ls=comm_linestyle(str(lab)),
                       label=comm_label(str(lab))) for lab, _ in items]
-    fig.legend(handles=handles, loc="upper center",
-               ncol=min(len(items), 2), frameon=False,
-               bbox_to_anchor=(0.5, 1.02), fontsize=7.5)
-    fig.suptitle(f"day {d_use}", fontsize=8, y=0.955)
     light_borders(axes)
-    fig.tight_layout(rect=(0, 0, 1, 0.92))
+    fig.tight_layout(rect=(0, 0, 1, 0.9))
+    top = max(a.get_position().y1 for a in fig.axes)
+    fig.legend(handles=handles, loc="lower center",
+               ncol=min(len(items), 3), frameon=False,
+               bbox_to_anchor=(0.5, top + 0.025), fontsize=8)
+
     return fig

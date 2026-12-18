@@ -29,6 +29,14 @@ from .comparison import (
     plot_within_day_queue_by_controller,
 )
 from .demand import plot_demand_profile
+from .information import (
+    animate_information_pair,
+    animate_information_settings,
+    plot_information_beliefs,
+    plot_information_cost,
+    plot_information_day,
+    plot_information_uncertainty,
+)
 from .mechanism import (
     plot_co_adaptation,
     plot_coupled_within_day,
@@ -40,11 +48,20 @@ from .network import (
     plot_day_overview_grid,
     plot_green_split_heatmap,
     plot_learned_obs_noise,
+    network_color_max,
     plot_network_state,
     plot_queue_belief_day,
     plot_route_flows,
     plot_route_share_over_days,
     plot_signal_day,
+)
+from .benchmark_charts import (
+    animate_benchmark_queues,
+    plot_benchmark_by_demand,
+    plot_benchmark_cost,
+    plot_benchmark_day,
+    plot_benchmark_heatmaps,
+    plot_benchmark_queues,
 )
 from .change import (
     change_vs_reference,
@@ -64,6 +81,8 @@ from .perfect_info import (
 )
 from .primitives import TEXT_W, TEXT_W_HALF, figure_placeholder
 from .robustness import (
+    animate_demand_levels,
+    plot_demand_levels,
     plot_across_day_by_demand,
     plot_within_day_by_demand,
 )
@@ -92,6 +111,21 @@ def setup_style() -> None:
 
 
 __all__ = [
+    "animate_benchmark_queues",
+    "plot_benchmark_by_demand",
+    "plot_benchmark_cost",
+    "plot_benchmark_day",
+    "plot_benchmark_heatmaps",
+    "plot_benchmark_queues",
+    "animate_demand_levels",
+    "network_color_max",
+    "plot_demand_levels",
+    "animate_information_pair",
+    "animate_information_settings",
+    "plot_information_day",
+    "plot_information_beliefs",
+    "plot_information_cost",
+    "plot_information_uncertainty",
     "setup_style",
     "apply_style",
     "active_style",

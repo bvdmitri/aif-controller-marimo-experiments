@@ -1,6 +1,6 @@
 """The controller benchmark of the paper (Section 5.5) as controller specs.
 
-The live benchmark notebook (``notebooks/02_controller_benchmark.py``) runs any
+The live benchmark notebook (``notebooks/04_benchmark_controllers.py``) runs any
 subset of the paper's ten controllers on one seed. The roster and the settings
 mirror the cached multi-seed runner in ``experiments/`` (``run_experiments.roster``
 and ``lib._controller``):

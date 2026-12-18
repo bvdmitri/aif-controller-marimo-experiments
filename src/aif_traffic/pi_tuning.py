@@ -11,7 +11,7 @@ stored in ``experiments/results/chosen.json`` and read through
 :func:`aif_traffic.benchmark.tuned_table`.
 
 This module holds what the perfect information notebook
-(``notebooks/04_perfect_information.py``) needs on top of that:
+(``notebooks_extra/perfect_information.py, to be folded into notebooks/04_benchmark_controllers.py``) needs on top of that:
 
 * :func:`search_plan`, a reduced version of the paper's coordinate descent: the
   best constant split on a coarse grid, then the three splits one at a time on

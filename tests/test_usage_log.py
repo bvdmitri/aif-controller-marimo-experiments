@@ -68,7 +68,7 @@ def test_silent_when_not_deployed(monkeypatch, tmp_path, stderr):
 def test_open_run_done_lines_and_records(deployed, stderr, monkeypatch):
     monkeypatch.setattr(ul, "_client_info",
                         lambda: {"browser": "Firefox", "os": "macOS", "country": "NL"})
-    log = ul.usage_log("02_controller_benchmark")
+    log = ul.usage_log("04_benchmark_controllers")
     with log.run("benchmark", ctrls=["FT1", "perfect_info", "aif"], demand=1.0,
                  days=90, seed=42, noise="nominal regime"):
         pass
@@ -76,11 +76,11 @@ def test_open_run_done_lines_and_records(deployed, stderr, monkeypatch):
     assert len(lines) == 3
     assert all(x.startswith("[usage] ") and x.split()[2].endswith("Z") for x in lines)
     s = f"s={log.session}"
-    assert lines[0].endswith(f"open 02_controller_benchmark {s} Firefox/macOS NL")
+    assert lines[0].endswith(f"open 04_benchmark_controllers {s} Firefox/macOS NL")
     assert lines[1].endswith(
-        f"run  02_controller_benchmark {s} benchmark ctrls=FT1,perfect_info,aif "
+        f"run  04_benchmark_controllers {s} benchmark ctrls=FT1,perfect_info,aif "
         "demand=1 days=90 seed=42 noise=nominal_regime")
-    assert f"done 02_controller_benchmark {s} benchmark " in lines[2]
+    assert f"done 04_benchmark_controllers {s} benchmark " in lines[2]
     assert lines[2].endswith("0s")
 
     recs = _records(deployed)
@@ -93,11 +93,11 @@ def test_open_run_done_lines_and_records(deployed, stderr, monkeypatch):
 
 
 def test_failure_is_logged_and_reraised(deployed, stderr):
-    log = ul.usage_log("04_perfect_information")
+    log = ul.usage_log("03_varying_demand")
     with pytest.raises(ValueError):
         with log.run("plan-search", grid=12):
             raise ValueError("boom")
-    assert "fail 04_perfect_information" in stderr.getvalue()
+    assert "fail 03_varying_demand" in stderr.getvalue()
     rec = _records(deployed)[-1]
     assert rec["event"] == "fail" and rec["error"] == "ValueError"
 
@@ -115,7 +115,7 @@ def test_no_request_and_broken_output_never_raise(deployed, stderr, monkeypatch)
 def test_summary_script(deployed, stderr, capsys, monkeypatch):
     monkeypatch.setattr(ul, "_client_info",
                         lambda: {"browser": "Chrome", "os": "Linux", "country": "DE"})
-    a = ul.usage_log("02_controller_benchmark")
+    a = ul.usage_log("04_benchmark_controllers")
     with a.run("benchmark", days=10):
         pass
     a.event("run", action="benchmark")          # started, never finished
@@ -130,9 +130,9 @@ def test_summary_script(deployed, stderr, capsys, monkeypatch):
     spec.loader.exec_module(mod)
     days = mod.summarise(mod.load([deployed]))
     (d,) = days.values()
-    assert d["sessions"] == {"02_controller_benchmark": 1}
+    assert d["sessions"] == {"04_benchmark_controllers": 1}
     assert d["bots"] == 1
-    assert d["runs"] == {"02_controller_benchmark:benchmark": 2}
+    assert d["runs"] == {"04_benchmark_controllers:benchmark": 2}
     assert d["outcome"]["done"] == 1 and d["outcome"]["abandoned"] == 1
     assert d["countries"] == {"DE": 1}
 

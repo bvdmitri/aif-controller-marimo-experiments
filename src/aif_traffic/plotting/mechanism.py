@@ -24,6 +24,7 @@ from .beliefs import (
 )
 from .comparison import _daily_cost
 from .network import _edges
+from .palette import PHI_CMAP, PHI_VMAX, PHI_VMIN
 from .palette import route_colour, route_linestyle, signal_colour
 from .primitives import (
     light_borders,
@@ -130,6 +131,7 @@ def plot_within_day_profile(
     *,
     day: int | None = None,
     seed: int | None = None,
+    tau_mark: float | None = None,
 ):
     """Combined within-day coupled-learning figure at one representative day.
 
@@ -145,7 +147,8 @@ def plot_within_day_profile(
 
     Each column carries its own compact legend and an (a)/(b)/(c) label.
     ``day`` selects the inspected day (default the last recorded day); ``seed``
-    picks the run when several are present.
+    picks the run when several are present. ``tau_mark`` draws a thin vertical
+    line at that time of day on every panel (the notebook's time slider).
     """
     day_step, sample_seed = _seed_slice(step_df, seed)
     all_days = sorted(int(x) for x in day_step["day"].unique())
@@ -238,6 +241,9 @@ def plot_within_day_profile(
     for row in range(2):
         for cc in range(3):
             axes[row][cc].grid(alpha=0.25)
+            if tau_mark is not None:
+                axes[row][cc].axvline(float(tau_mark), color="0.35", lw=0.9,
+                                      ls=":", zorder=5)
     for cc in range(3):
         axes[1][cc].set_xlabel("time [min]")
     panel_label(axes[0][0], "a")
@@ -303,8 +309,7 @@ def plot_co_adaptation(
                            rasterized=True)
     ax_pa.set_ylabel("time of day")
     im1 = ax_ph.pcolormesh(_edges(days), _edges(taus), ph.values,
-                           cmap="viridis", vmin=float(ph.values.min()),
-                           vmax=float(ph.values.max()), shading="flat",
+                           cmap=PHI_CMAP, vmin=PHI_VMIN, vmax=PHI_VMAX, shading="flat",
                            edgecolors="face", linewidth=0.0,
                            rasterized=True)
     # Colourbars sit on top of each heatmap and span its full width: an inset
@@ -359,8 +364,12 @@ def plot_learning_uncertainty(
     controller_df: pd.DataFrame | None = None,
     *,
     seed: int | None = None,
+    side_by_side: bool = False,
 ):
     """How the two agent layers' uncertainty shrinks over days (appendix).
+
+    ``side_by_side`` puts the two panels in one row (the notebook layout)
+    instead of stacking them (the paper layout).
 
     Two panels sharing the day axis:
 
@@ -377,12 +386,19 @@ def plot_learning_uncertainty(
         cd = cd[cd["seed"] == cd["seed"].min()]
     trav = cd.groupby("day")[["sigma_alpha_post", "sigma_beta_post"]].mean()
 
-    fig, axes = plt.subplots(2, 1, figsize=(text_w(), text_w() * 0.9), sharex=True)
+    if side_by_side:
+        fig, axes = plt.subplots(1, 2, figsize=(text_w(), text_w() * 0.36),
+                                 sharex=True)
+    else:
+        fig, axes = plt.subplots(2, 1, figsize=(text_w(), text_w() * 0.9),
+                                 sharex=True)
     lw = active_style().line_main
     axes[0].plot(trav.index.to_numpy(), trav["sigma_alpha_post"].to_numpy(),
                  color=route_colour("alpha"), linewidth=lw, label=r"$TT_\alpha$")
     axes[0].plot(trav.index.to_numpy(), trav["sigma_beta_post"].to_numpy(),
                  color=route_colour("beta"), linewidth=lw, label=r"$TT_\beta$")
+    if side_by_side:
+        axes[0].set_xlabel("day")
     axes[0].set_ylabel("traveller belief SD [min]")
     axes[0].set_title("a. Traveller travel-time uncertainty", fontsize=8)
     axes[0].grid(alpha=0.25)
@@ -402,7 +418,7 @@ def plot_learning_uncertainty(
                     color=route_colour("gamma"), linewidth=lw,
                     label=r"$\sigma_{obs}\,L_6$")
             ax.legend(fontsize=7, frameon=False, loc="upper right")
-        ax.set_ylabel("controller obs-noise SD [veh]")
+        ax.set_ylabel("obs-noise SD [veh]")
     ax.set_title("b. Controller uncertainty", fontsize=8)
     ax.set_xlabel("day")
     ax.grid(alpha=0.25)

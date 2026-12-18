@@ -26,10 +26,10 @@ from __future__ import annotations
 
 NOTEBOOK_IDS: tuple[str, ...] = (
     "coordination_mechanism",
-    "controller_benchmark",
+    "benchmark_controllers",
     "information_communication",
     "perfect_information",
-    "robustness",
+    "varying_demand",
 )
 
 
@@ -308,11 +308,92 @@ seeds.
 
 _ADDENDA: dict[str, str] = {
     "coordination_mechanism": _CONTROLLER + "\n" + _COORDINATION,
-    "controller_benchmark": _COMPARISON,
+    "benchmark_controllers": _COMPARISON,
     "information_communication": _CONTROLLER + "\n" + _COMMUNICATION,
     "perfect_information": _PERFECT_INFO,
-    "robustness": _CONTROLLER + "\n" + _ROBUSTNESS,
+    "varying_demand": _CONTROLLER + "\n" + _ROBUSTNESS,
 }
+
+
+# Short end-of-page model summaries, shown collapsed at the bottom of a
+# notebook (replacing the long explainer page by page). Each one covers only
+# what that experiment needs and points to the paper for the full model.
+_BRIEF: dict[str, str] = {
+    "benchmark_controllers": r"""
+The network, the demand and the travellers are those of Experiment 1; only the
+signal controller changes.
+
+- **FT1, FT2, FT3**: fixed plans that give A–B a green split of 0.45, 0.28 and 0.65.
+- **PI\***: a three-block plan chosen by simulating every candidate with the true
+  demand and the travellers' responses: a reference no real controller can have.
+- **RF / RF\***: reactive feedback, more green to the longer queue (RF\* with the
+  gain tuned for the demand level). **MP**: cycle-based max pressure. **RW\***:
+  real-time Webster, green in proportion to the measured flow ratios.
+- **AC**: predicts the queues over a horizon with a point estimate and picks the
+  split with the lowest predicted cost.
+- **AIF**: uses the same queue model and candidate splits as AC, but keeps a full
+  belief over the queues and picks the split with the lowest expected free energy.
+
+AC and AIF forecast the day's inflows from the previous day. Starred controllers
+are tuned per demand level on separate seeds. Details are in Section 5.5 and
+Appendix B of the paper.
+""",
+    "varying_demand": r"""
+The model is the one of Experiment 1, with no information for travellers. Only
+the demand changes: the peak of the A–B and of the C–D demand is multiplied by
+the demand level, while the demand at the start and the end of the day stays
+the same. Nothing is retuned: the controller's preference, its prediction model
+and the travellers' settings are identical at every level, so whatever differs
+between levels is how the two layers adapt to the load. The full model is in
+Section 4 of the paper.
+""",
+    "information_communication": r"""
+A traveller observes only the route it took that day. The information settings
+add observations:
+
+- **CG** and **SN**: after the day, the realised queue $L_r$ (CG) or green split
+  $\phi_r$ (SN) of the route the traveller did *not* take. It enters the
+  end-of-day belief update like the traveller's own readings, with the same
+  observation noise, and stays in its memory.
+- **LC**: just before departing, the current queues of both routes. The traveller
+  combines them with a temporary copy of its belief for that day's choice only;
+  the reading is not stored.
+- **QB** and **SP** (beyond the paper): before travellers choose, the controller
+  shares its own belief about the day's queue (QB) or its planned green split
+  (SP). A traveller who trusts the controller (set by *compliance*) combines it
+  with a temporary copy of its belief, for that day's choice only.
+
+Everything else, including the controller, is the same as in Experiment 1. The
+full model is in Section 4 of the paper, with the information channels in
+Section 4.4.
+""",
+    "coordination_mechanism": r"""
+Each simulated day has two stages.
+
+- **Route choice, once a day.** Each A--B traveller takes the intersection
+  route $\alpha$ or the bypass $\beta$, whichever has the lower expected free
+  energy: how far its predicted travel time is from a preference near free
+  flow, minus what it expects to learn by taking that route. It holds a belief
+  about each route's free-flow time, capacity, queue and, on $\alpha$, the green
+  split $\phi_2$. After the day it updates that belief from the travel time it
+  experienced, on the route it took only.
+- **Signal control, within the day.** At every control interval the controller
+  sets the green split $(\phi_2, \phi_6)$. Its belief is the whole within-day
+  queue trajectory on $L_2$ and $L_6$, learned from past days, and it takes the
+  split that minimises
+  $G(\phi)=\mathrm{KL}\big[q(o\mid\phi)\,\|\,\tilde p(o)\big]-\text{expected information gain}$,
+  where the preference $\tilde p(o)$ favours short and balanced queues.
+
+The two layers exchange no information: they meet only in the queues. The full
+model is in Section 4 of the paper and the implementation details in
+Appendix A.
+""",
+}
+
+
+def model_in_brief(nb_id: str) -> str:
+    """Short model summary for the collapsed box at the end of a notebook."""
+    return _BRIEF[nb_id]
 
 
 def notebook_explainer(nb_id: str) -> str:
@@ -358,7 +439,7 @@ CHART_GUIDE: dict[str, dict] = {
         "title": "Demand profile",
         "slider": None,
         "what": "The model's input: the A--B demand (blue) and the exogenous "
-        "C--D stream (orange) over the time of day, in veh/h.",
+        "C--D stream (amber) over the time of day, in veh/h.",
         "read": "Both peak at midday and A--B is the larger stream; the queues in "
         "the within-day charts build around this peak.",
     },
@@ -366,7 +447,7 @@ CHART_GUIDE: dict[str, dict] = {
         "title": "Within-day queues & green split",
         "slider": "day",
         "what": "Top: within-day queues on the two signalised links, L_2 (A--B, "
-        "blue) and L_6 (C--D, orange), in veh. Bottom: the green split phi_2, phi_6 "
+        "blue) and L_6 (C--D, amber), in veh. Bottom: the green split phi_2, phi_6 "
         "they receive (the two sum to a fixed total below 1; the rest is lost time).",
         "read": "A queue grows while its movement's capacity (green split times "
         "saturation flow) is below its arrival rate and drains when it is above. "
@@ -388,8 +469,8 @@ CHART_GUIDE: dict[str, dict] = {
         "title": "Per-route traveller flow",
         "slider": "day",
         "what": "Within-day flow (veh/h) on each route: the A--B intersection route "
-        "alpha (blue) and bypass beta (green), the exogenous C--D stream gamma "
-        "(orange), and total A--B demand (dashed) for reference.",
+        "alpha (blue) and bypass beta (coral), the exogenous C--D stream gamma "
+        "(amber), and total A--B demand (dashed) for reference.",
         "read": "alpha and beta together make up the A--B demand. If alpha dips "
         "while beta rises at some time, travellers shifted from the intersection to "
         "the bypass then. The Y-axis is fixed across days.",
@@ -408,7 +489,7 @@ CHART_GUIDE: dict[str, dict] = {
         "title": "Learned observation noise",
         "slider": None,
         "what": "The controller's learned queue observation-noise SD per movement "
-        "(L_2 blue, L_6 orange) over days, with the fixed default as a dashed "
+        "(L_2 blue, L_6 amber) over days, with the fixed default as a dashed "
         "reference.",
         "read": "These lines only move when observation-noise learning is on; "
         "otherwise they sit on the dashed default. A gap between the two lines means "
@@ -633,8 +714,9 @@ CHART_GUIDE: dict[str, dict] = {
     "animate_days": {
         "title": "Within-day animation",
         "slider": None,
-        "what": "An animation, one frame per day, of the within-day queues (L_2, "
-        "L_6) and the green split; axis limits are fixed across frames.",
+        "what": "An animation, one frame per day. Left: the within-day queues on "
+        "L_2 (blue) and L_6 (amber). Right: the green split phi_2 (green). Axis "
+        "limits are fixed across frames.",
         "read": "Play it to watch the within-day profile change from day to day; "
         "the axes are fixed, so shrinking curves are shrinking queues.",
     },
@@ -708,33 +790,194 @@ CHART_GUIDE: dict[str, dict] = {
         "slider": None,
         "what": "A grid with one column per representative day and two rows. Top: "
         "within-day traveller flow on the intersection route alpha (blue) and "
-        "bypass beta (green). Bottom: the controller's green split phi_2: "
+        "bypass beta (coral). Bottom: the controller's green split phi_2: "
         "realised (solid) vs planned/believed (dots).",
         "read": "The controller's half of the coupled decision; the travel-time "
         "chart above is the travellers' half. Where the realised and believed "
         "phi_2 differ, the controller reacted to queues that differed from its "
         "typical-day belief.",
     },
-    "plot_co_adaptation": {
-        "title": "Day-to-day co-adaptation",
+    "plot_information_cost": {
+        "title": "System cost by information setting",
         "slider": None,
-        "what": "A compact grid grouped (a)-(b). (a) side-by-side heatmaps of the "
-        "intersection share P_alpha(d,t) and the green split phi_2(d,t) over "
-        "(day x time-of-day), with their colourbars on top; (b) total system cost "
-        "(full width), with the controller's cost-belief SD as a red dashed line "
-        "on a right axis when recorded.",
-        "read": "Scan the heatmaps from left to right to see whether the daily "
-        "route-choice and signal patterns settle, and read (b) for whether the "
-        "system cost falls as the controller's uncertainty (red dashed) shrinks.",
+        "what": "(a) The daily system cost, one line per setting in its colour "
+        "(with ten seeds: the mean and a 95% band). (b) The change against BL, in "
+        "percent, of the steady-state system cost (slate), the mean A-B travel "
+        "time (sage) and the mean C-D travel time (terracotta), over the last 30 "
+        "days (with ten seeds: 95% intervals of the seed-paired difference).",
+        "read": "A line below BL in (a), or a bar below zero in (b), is a "
+        "setting that is cheaper than telling travellers nothing. Compare the "
+        "sage and terracotta bars to see which stream gains or pays.",
+    },
+    "plot_information_uncertainty": {
+        "title": "How certain each layer becomes",
+        "slider": None,
+        "what": "(a) The travellers' mean posterior SD on the travel time of the "
+        "intersection route alpha. (b) The controller's posterior SD on the daily "
+        "queueing delay at the junction. One line per setting.",
+        "read": "A lower line is a more certain agent. Compare the order of the "
+        "settings here with their order in system cost above.",
+    },
+    "plot_information_beliefs": {
+        "title": "What travellers believe about the intersection",
+        "slider": None,
+        "what": "One panel per quantity, over the last 30 days: (a) the believed "
+        "queue on the intersection route alpha, (b) the believed green split it "
+        "receives, (c) the share of travellers choosing it. Each setting is a dot "
+        "in its colour (with ten seeds, whiskers are the SD across seeds); BL is "
+        "the dashed line, with its SD as a grey band.",
+        "read": "A dot left of the dashed line is lower than under BL. A shorter "
+        "believed queue makes alpha look better and a smaller believed green "
+        "split makes it look worse; see in (c) whether the share choosing alpha "
+        "follows.",
+    },
+    "animate_information_pair": {
+        "title": "BL next to another setting, day by day",
+        "slider": None,
+        "what": "An animation, one frame per day, of two settings side by side: "
+        "the flow on the intersection route alpha (blue) and the bypass beta "
+        "(coral, dashed) on top, and the queue L_2 below. Axes are fixed across "
+        "frames and settings.",
+        "read": "Watch whether the flow on alpha and the queue L_2 move together "
+        "from day to day: travellers returning to the intersection rebuild its "
+        "queue.",
+    },
+    "animate_information_settings": {
+        "title": "The settings day by day",
+        "slider": None,
+        "what": "An animation, one frame per day: the flow on the intersection "
+        "route alpha (left) and on the bypass beta (right), one line per setting "
+        "in its colour from the key at the top of the page. With *All* every "
+        "setting is drawn; pick one setting to see it next to BL. Axes are fixed "
+        "across frames.",
+        "read": "Watch how far the alpha lines rise above BL around the peak: "
+        "that is travellers returning to the intersection.",
+    },
+    "plot_information_day": {
+        "title": "One day, all settings",
+        "slider": "day",
+        "what": "The realised travel time on the intersection route alpha "
+        "(left) and the travellers' mean predicted travel time on it, by "
+        "departure minute (right), one line per setting in its colour.",
+        "read": "Compare the two panels for one colour: where the believed line "
+        "sits below the realised one, travellers expected alpha to be quicker "
+        "than it was.",
+    },
+    "plot_demand_levels": {
+        "title": "The demand levels",
+        "slider": None,
+        "what": "The A-B demand (left) and the C-D demand (right) over the time "
+        "of day at each demand level, in the colour every chart on this page "
+        "uses for that level.",
+        "read": "Only the peaks grow with the level; the demand at the start and "
+        "the end of the day stays the same.",
+    },
+    "animate_demand_levels": {
+        "title": "The demand levels day by day",
+        "slider": None,
+        "what": "An animation, one frame per day: the flow on the intersection "
+        "route alpha (left), on the bypass beta (middle) and the green split "
+        "phi_2 (right), one line per demand level in its colour. Axes are fixed "
+        "across frames.",
+        "read": "Watch each level settle from day to day, and how far apart the "
+        "levels end up.",
+    },
+    "plot_benchmark_cost": {
+        "title": "System cost by controller",
+        "slider": None,
+        "what": "(a) The daily system cost per controller on a log scale, in its "
+        "colour and line style (with ten seeds: the mean and a 95% band). (b) The "
+        "change against AIF, in percent, of the steady-state system cost (slate), "
+        "the mean A-B travel time (sage) and the mean C-D travel time "
+        "(terracotta), over the last 30 days; the fixed-time plans are left out, "
+        "as in the paper (with ten seeds: 95% intervals of the seed-paired "
+        "difference). With the paper's data this is Figure 9.",
+        "read": "A line below AIF in (a), or a bar below zero in (b), is cheaper "
+        "than AIF. Compare the sage and terracotta bars to see which stream pays.",
+    },
+    "plot_benchmark_heatmaps": {
+        "title": "Green split by controller",
+        "slider": None,
+        "what": "The green split phi_2 for A-B as a day x time-of-day heatmap, one "
+        "panel per controller, on one colour scale: white is an even split "
+        "(0.45), blue less green for A-B, red more. Constant fixed-time plans are "
+        "left out. With the paper's data this is Figure 10 (seed 42).",
+        "read": "Smooth colour from one cell to the next is a steady signal; "
+        "speckle is a controller switching the split back and forth.",
+    },
+    "plot_benchmark_queues": {
+        "title": "Queues on the last day",
+        "slider": None,
+        "what": "The queue on the A-B approach L_2 (left) and on the C-D approach "
+        "L_6 (right) over the last simulated day, one line per controller. With "
+        "the paper's data this is one demand column of Figure 11 (seed 42).",
+        "read": "The C-D stream has no other route, so a high L_6 is a controller "
+        "that gives C-D too little green.",
+    },
+    "plot_benchmark_by_demand": {
+        "title": "Cost relative to PI* across demand levels",
+        "slider": None,
+        "what": "For each adaptive controller, its system cost relative to the "
+        "perfect information baseline PI* (%) at each demand level, mean over ten "
+        "seeds with the SD as whiskers (the paper's Table 5 as a chart; fixed-time "
+        "plans omitted).",
+        "read": "A lower line is closer to the best a fixed plan can reach with "
+        "perfect information.",
+    },
+    "animate_benchmark_queues": {
+        "title": "The controllers day by day",
+        "slider": None,
+        "what": "An animation, one frame per day: the queue on L_2 (left) and on "
+        "L_6 (right), one line per controller. Axes are fixed across frames.",
+        "read": "Watch which controllers let the C-D queue L_6 grow, and which "
+        "settle into a steady daily pattern.",
+    },
+    "plot_benchmark_day": {
+        "title": "One day, by controller",
+        "slider": "day",
+        "what": "On the inspected day, one line per controller: the green split "
+        "phi_2 (left), the queue on L_2 (middle) and on L_6 (right).",
+        "read": "Read the three panels at the same time of day: a change in the "
+        "split should show up in the queues shortly after.",
+    },
+    "plot_co_adaptation": {
+        "title": "Across days",
+        "slider": None,
+        "what": "(a) The share of travellers taking the intersection route, "
+        "P_alpha, and (b) the green split phi_2, each as a day x time-of-day "
+        "heatmap: a column is one day, read from the bottom (start of the day) "
+        "up. For phi_2, white is an even split of the usable green (0.45), blue "
+        "less green for A--B and red more. (c) The daily system cost (black) and, "
+        "on the right axis, the controller's uncertainty about the daily queueing "
+        "delay (red dashed). This is Figure 3 of the paper.",
+        "read": "If the columns stop changing from one day to the next, route "
+        "choice and the signal policy have settled. Compare the slope of the two "
+        "lines in (c) to see how cost and uncertainty change over the run.",
+    },
+    "plot_within_day_profile": {
+        "title": "Within one day",
+        "slider": "day",
+        "what": "(a) Top: the flow on the intersection route alpha (blue) and the "
+        "bypass beta (coral, dashed). Bottom: the green split phi_2 the controller "
+        "applied (line) and the split its belief alone would give (dots). "
+        "(b) The realised travel time (line) and the travellers' mean predicted "
+        "travel time (dots), route alpha on top and beta below. (c) The realised "
+        "queue on L_2 (top) and L_6 (bottom) with the controller's belief (black "
+        "dashed, band +/-1 SD). The dotted vertical line marks the time of day "
+        "chosen with the time slider, the moment the network view below shows. "
+        "With the last day selected this is Figure 4 of the paper.",
+        "read": "Read each column from top to bottom at the same time of day. "
+        "Where dots sit away from their line, that agent's belief differs from "
+        "what happened on this day.",
     },
     "plot_learning_uncertainty": {
         "title": "Learning uncertainty over days",
         "slider": None,
-        "what": "Top: traveller posterior SD on the route travel times TT_alpha "
-        "(blue) and TT_beta (green). Bottom: the controller's learned queue "
-        "observation-noise SD per movement (L_2, L_6). (Its cost-belief SD is "
-        "shown in the co-adaptation figure's system-cost panel.)",
-        "read": "A falling curve is an agent becoming more certain; compare how "
+        "what": "(a) The travellers' mean posterior SD on the travel time of route "
+        "alpha (blue) and beta (coral). (b) The controller's learned queue "
+        "observation-noise SD on L_2 (blue) and L_6 (amber); these lines stay flat "
+        "when observation-noise learning is off.",
+        "read": "A falling curve is an agent becoming more certain. Compare how "
         "fast the two layers get there.",
     },
     "plot_within_day_by_setting": {
@@ -749,29 +992,26 @@ CHART_GUIDE: dict[str, dict] = {
         "later days.",
     },
     "plot_within_day_by_demand": {
-        "title": "Within-day adaptation by demand",
-        "slider": None,
-        "what": "Three panels at a representative day, one coloured line per "
-        "traffic-demand scale: (a) the intersection-route flow Q_alpha, (b) the "
-        "bypass-route flow Q_beta, and (c) the controller's green split phi_2, "
-        "across the within-day time axis.",
-        "read": "Compare the lines within each panel: as the demand scale grows, a "
-        "lower Q_alpha with a higher Q_beta at the peak means more travellers "
-        "divert to the bypass, and a shifting phi_2 shows the controller "
-        "re-allocating green time in step with them.",
+        "title": "Within one day, by demand level",
+        "slider": "day",
+        "what": "One line per demand level in its colour: (a) the flow on the "
+        "intersection route alpha, (b) the flow on the bypass beta, (c) the "
+        "green split phi_2, over the time of day. With the last day selected "
+        "this is Figure 7 of the paper.",
+        "read": "Compare the levels at the peak: a lower alpha line with a higher "
+        "beta line is more travellers on the bypass, and a lower phi_2 is more "
+        "green for the C-D stream.",
     },
     "plot_across_day_by_demand": {
-        "title": "Across-day learning by demand",
+        "title": "Across days, by demand level",
         "slider": None,
-        "what": "Three day-series panels, one coloured line per traffic-demand "
-        "scale: (a) the daily route share P_alpha, (b) the daily mean green split "
-        "phi_2, and (c) the daily total system cost (left axis) with the "
-        "controller's cost-belief SD (dashed, matching colour) on a shared right "
-        "axis.",
-        "read": "A route share and green split that flatten out mean the coupled "
-        "system has settled at that demand. In (c), a solid line falling together "
-        "with its dashed line is cost and controller uncertainty shrinking "
-        "together.",
+        "what": "One line per demand level in its colour: (a) the daily share of "
+        "travellers on the intersection route alpha, (b) the daily mean green "
+        "split phi_2, (c) the daily system cost (solid, left axis) and the "
+        "controller's uncertainty about the daily queueing delay (dashed, right "
+        "axis). This is Figure 8 of the paper.",
+        "read": "Lines that flatten out are a level that has settled. In (c), "
+        "compare how fast each dashed line falls.",
     },
 }
 
@@ -780,43 +1020,32 @@ CHART_GUIDE: dict[str, dict] = {
 NOTEBOOK_CHARTS: dict[str, tuple[str, ...]] = {
     "coordination_mechanism": (
         "plot_demand_profile",
-        "plot_day_overview_grid",
-        "plot_within_day_tt_vs_belief",
-        "plot_coupled_within_day",
-        "plot_signal_day",
-        "plot_queue_belief_day",
-        "plot_belief_reality_queues",
-        "plot_learned_obs_noise",
-        "plot_learning_uncertainty",
-        "plot_route_flows",
-        "plot_network_state",
-        "plot_green_split_heatmap",
-        "plot_daily_system_cost",
-        "plot_route_share_over_days",
         "plot_co_adaptation",
+        "plot_within_day_profile",
+        "plot_learning_uncertainty",
+        "plot_green_split_heatmap",
+        "plot_network_state",
         "animate_days",
         "animate_route_flows",
         "animate_network_state",
     ),
-    "controller_benchmark": (
-        "plot_controller_metrics",
-        "plot_change_vs_reference",
-        "plot_controller_queue_comparison",
-        "plot_within_day_queue_by_controller",
-        "plot_learned_obs_noise",
-        "plot_green_split_heatmaps_by_controller",
-        "animate_controller_comparison",
+    "benchmark_controllers": (
+        "plot_benchmark_cost",
+        "plot_benchmark_heatmaps",
+        "plot_benchmark_queues",
+        "plot_benchmark_by_demand",
+        "animate_benchmark_queues",
+        "plot_benchmark_day",
+        "plot_pi_plans",
+        "plot_pi_search_trace",
     ),
     "information_communication": (
-        "plot_sweep_metrics",
-        "plot_belief_sd_sweep",
-        "plot_communication_cost",
-        "plot_change_vs_reference",
-        "plot_within_day_by_setting",
-        "plot_within_day_communication",
-        "plot_day_overview_grid",
-        "plot_queue_belief_day",
+        "plot_information_cost",
+        "plot_information_uncertainty",
+        "plot_information_beliefs",
         "plot_route_choice_heatmaps",
+        "animate_information_settings",
+        "plot_within_day_communication",
     ),
     "perfect_information": (
         "plot_pi_plans",
@@ -827,9 +1056,12 @@ NOTEBOOK_CHARTS: dict[str, tuple[str, ...]] = {
         "plot_pi_transfer_sweep",
         "plot_pi_search_trace",
     ),
-    "robustness": (
+    "varying_demand": (
+        "plot_demand_levels",
         "plot_within_day_by_demand",
         "plot_across_day_by_demand",
+        "animate_demand_levels",
+        "plot_network_state",
     ),
 }
 
@@ -838,6 +1070,25 @@ NOTEBOOK_CHARTS: dict[str, tuple[str, ...]] = {
 # (tables are static steady-state summaries). Rendered via
 # ``notebook_io.table_block`` with a caption from :func:`table_caption`.
 TABLE_GUIDE: dict[str, dict] = {
+    "demand_ten_seed_table": {
+        "title": "Ten seeds by demand level (stored runs)",
+        "what": "Per demand level, over the last 30 of 90 days, mean +/- SD over "
+        "seeds 42 to 51: the system cost and its day-to-day spread, the share of "
+        "A-B flow on the intersection route alpha, the mean green split phi_2 "
+        "and the daily peak queue. From the paper's benchmark runs, in which the "
+        "controller forecasts from the previous day.",
+        "read": "Read across a row to see how each quantity changes as the "
+        "demand grows.",
+    },
+    "information_beliefs_table": {
+        "title": "Travellers' beliefs and route choice (the paper's Table 2)",
+        "what": "Per setting, over the last 30 days: the believed queue and the "
+        "believed green split on the intersection route alpha, and the share of "
+        "travellers choosing it. With ten seeds each cell is mean +/- SD across "
+        "seeds.",
+        "read": "Read across a row to compare settings with BL in the first "
+        "column.",
+    },
     "run_summary_table": {
         "title": "Run summary",
         "what": "Steady-state values (mean over the last recorded days, with "
@@ -945,13 +1196,12 @@ TABLE_GUIDE: dict[str, dict] = {
 # and the end-of-notebook guide).
 NOTEBOOK_TABLES: dict[str, tuple[str, ...]] = {
     "coordination_mechanism": ("run_summary_table",),
-    "controller_benchmark": ("controller_summary", "paper_benchmark_nominal",
+    "benchmark_controllers": ("controller_summary", "paper_benchmark_nominal",
                              "paper_benchmark_by_demand"),
-    "information_communication": ("communication_cost_table",
-                                  "communication_summary_table"),
+    "information_communication": ("information_beliefs_table",),
     "perfect_information": ("pi_plans", "controller_summary", "pi_transfer_summary",
                             "pi_transfer_sweep", "pi_search_result"),
-    "robustness": (),
+    "varying_demand": ("demand_ten_seed_table",),
 }
 
 _SLIDER_NOTE: dict[str, str] = {
