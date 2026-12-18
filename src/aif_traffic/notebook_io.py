@@ -91,11 +91,28 @@ def figure_image(fig, *, width: str = "100%"):
     it sits in, keeping the figure's own shape and text size."""
     import io
 
-    import marimo as mo
-
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=200, bbox_inches="tight")
-    return mo.image(buf.getvalue(), width=width)
+    return png_image(buf.getvalue(), width=width)
+
+
+def png_image(png: bytes, *, width: str = "100%"):
+    """A PNG image at ``width`` of the space it sits in, sent inside the cell's
+    output with its shape reserved.
+
+    ``mo.image`` of bytes makes the browser fetch the picture separately after
+    the output arrives, and until it does the picture has no height: on a slow
+    connection every re-render (a slider moved) collapses the section and the
+    page jumps. Sent inline, with its aspect ratio set, the new picture replaces
+    the old one in place."""
+    import base64
+    import struct
+
+    import marimo as mo
+
+    w, h = struct.unpack(">II", png[16:24])  # the PNG header's pixel size
+    src = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+    return mo.image(src, width=width, style={"aspect-ratio": f"{w} / {h}"})
 
 
 def _is_figure(content) -> bool:

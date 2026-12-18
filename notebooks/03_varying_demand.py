@@ -299,10 +299,12 @@ def _(SimParams, days, levels, mo):
     day_sel = mo.ui.slider(
         0, max(int(days.value) - 1, 0), value=max(int(days.value) - 1, 0),
         label="inspect day", show_value=True,
+        debounce=True,
     )
     tod_sel = mo.ui.slider(
         0, SimParams().h_min, value=150, step=5, label="time of day [min]",
         show_value=True,
+        debounce=True,
     )
     color_metric = mo.ui.radio(
         options=["travellers", "queue"], value="travellers",

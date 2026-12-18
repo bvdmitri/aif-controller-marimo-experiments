@@ -541,6 +541,7 @@ def _(SETTINGS, comm_label, days, mo):
     day_sel = mo.ui.slider(
         0, max(int(days.value) - 1, 0), value=max(int(days.value) - 1, 0),
         label="inspect day", show_value=True,
+        debounce=True,
     )
     day_cmp = mo.ui.dropdown(
         options={

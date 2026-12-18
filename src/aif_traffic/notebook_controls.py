@@ -173,27 +173,27 @@ DESCRIPTIONS: dict[str, str] = {
 # canonical range / default / label. (marimo needs a new element per cell run.)
 # ---------------------------------------------------------------------------
 def days():
-    return mo.ui.slider(10, 180, value=90, label="days")
+    return mo.ui.slider(10, 180, value=90, label="days", debounce=True)
 
 
 def warmup():
-    return mo.ui.slider(0, 90, value=0, label="warm-up days")
+    return mo.ui.slider(0, 90, value=0, label="warm-up days", debounce=True)
 
 
 def seed():
-    return mo.ui.slider(0, 100, value=42, label="seed")
+    return mo.ui.slider(0, 100, value=42, label="seed", debounce=True)
 
 
 def n_agents():
-    return mo.ui.slider(200, 2000, step=100, value=2000, label="travellers")
+    return mo.ui.slider(200, 2000, step=100, value=2000, label="travellers", debounce=True)
 
 
 def time_step():
-    return mo.ui.slider(1, 10, value=5, label="time step [min]")
+    return mo.ui.slider(1, 10, value=5, label="time step [min]", debounce=True)
 
 
 def control_interval():
-    return mo.ui.slider(1, 30, value=10, label="control interval [min]")
+    return mo.ui.slider(1, 30, value=10, label="control interval [min]", debounce=True)
 
 
 def demand_levels():
@@ -205,22 +205,22 @@ def demand_levels():
 
 
 def demand_scale():
-    return mo.ui.slider(0.5, 2.5, step=0.1, value=1.0, label="demand scale")
+    return mo.ui.slider(0.5, 2.5, step=0.1, value=1.0, label="demand scale", debounce=True)
 
 
 def bypass_capacity_scale():
     return mo.ui.slider(0.1, 1.5, step=0.05, value=1.0,
-                        label="bypass capacity scale")
+                        label="bypass capacity scale", debounce=True)
 
 
 def traveller_window(disabled: bool = False):
     return mo.ui.slider(0, 60, value=30, label="traveller window [days]",
-                        disabled=disabled)
+                        disabled=disabled, debounce=True)
 
 
 def controller_window(disabled: bool = False):
     return mo.ui.slider(0, 60, value=30, label="controller window [days]",
-                        disabled=disabled)
+                        disabled=disabled, debounce=True)
 
 
 def learn_noise():
@@ -248,27 +248,27 @@ def comm_mechanism():
 
 
 def compliance():
-    return mo.ui.slider(0.0, 1.0, step=0.05, value=1.0, label="compliance")
+    return mo.ui.slider(0.0, 1.0, step=0.05, value=1.0, label="compliance", debounce=True)
 
 
 def gamma():
-    return mo.ui.slider(0.5, 20.0, step=0.5, value=4.0, label="AIF gamma")
+    return mo.ui.slider(0.5, 20.0, step=0.5, value=4.0, label="AIF gamma", debounce=True)
 
 
 def omega():
-    return mo.ui.slider(0.0, 0.2, step=0.005, value=0.02, label="AIF omega")
+    return mo.ui.slider(0.0, 0.2, step=0.005, value=0.02, label="AIF omega", debounce=True)
 
 
 def sigma_pref():
-    return mo.ui.slider(5.0, 60.0, step=1.0, value=20.0, label="AIF sigma_pref [veh]")
+    return mo.ui.slider(5.0, 60.0, step=1.0, value=20.0, label="AIF sigma_pref [veh]", debounce=True)
 
 
 def phi_grid():
-    return mo.ui.slider(3, 40, value=20, label="candidate splits K")
+    return mo.ui.slider(3, 40, value=20, label="candidate splits K", debounce=True)
 
 
 def k_L():
-    return mo.ui.slider(1e-4, 5e-3, step=1e-4, value=1e-3, label="reactive k_L")
+    return mo.ui.slider(1e-4, 5e-3, step=1e-4, value=1e-3, label="reactive k_L", debounce=True)
 
 
 def controllers():
@@ -313,7 +313,7 @@ def tuning_demand():
 
 
 def test_demand():
-    return mo.ui.slider(0.5, 2.5, step=0.1, value=1.4, label="test demand")
+    return mo.ui.slider(0.5, 2.5, step=0.1, value=1.4, label="test demand", debounce=True)
 
 
 def pi_plan_source():
@@ -331,7 +331,7 @@ def pi_grid_step():
 
 
 def tuning_seed():
-    return mo.ui.slider(0, 200, value=100, label="tuning seed")
+    return mo.ui.slider(0, 200, value=100, label="tuning seed", debounce=True)
 
 
 # ---------------------------------------------------------------------------

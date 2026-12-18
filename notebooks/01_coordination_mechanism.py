@@ -71,6 +71,7 @@ def _():
         same_as_on_open,
         figure_block,
         figure_image,
+        png_image,
         table_block,
     )
     from aif_traffic.parameters import (
@@ -117,6 +118,7 @@ def _():
         plot_learning_uncertainty,
         plot_network_state,
         plot_within_day_profile,
+        png_image,
         replace,
         run_experiment,
         run_summary_table,
@@ -377,10 +379,12 @@ def _(SimParams, days, mo):
         0, max(int(days.value) - 1, 0),
         value=max(int(days.value) - 1, 0),
         label="inspect day", show_value=True,
+        debounce=True,
     )
     tod_sel = mo.ui.slider(
         0, SimParams().h_min, value=150, step=5, label="time of day [min]",
         show_value=True,
+        debounce=True,
     )
     color_metric = mo.ui.radio(
         options=["travellers", "queue"], value="travellers",
@@ -440,6 +444,7 @@ def _(
     params,
     play_btn,
     plot_network_state,
+    png_image,
     results,
     tod_sel,
 ):
@@ -463,7 +468,7 @@ def _(
         _buf = _io.BytesIO()
         _snap.savefig(_buf, format="png", dpi=110)   # no cropping, like the animation
         _left = figure_block("plot_network_state",
-                             mo.image(_buf.getvalue(), width=_NET_WIDTH))
+                             png_image(_buf.getvalue(), width=_NET_WIDTH))
     if results is None:
         _right = mo.md("")
     elif play_btn.value:

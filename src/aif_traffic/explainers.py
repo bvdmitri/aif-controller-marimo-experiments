@@ -1113,7 +1113,7 @@ TABLE_GUIDE: dict[str, dict] = {
         "what": "The paper's steady-state benchmark table at nominal demand, from "
         "the committed ten-seed run summaries: per controller the mean cost and "
         "its SD across seeds, the mean seed-paired cost difference relative to the "
-        "perfect information baseline PI* (`vs PI [%]`, empty for PI* itself), "
+        "perfect information baseline PI* (`vs PI [%]`, a dash for PI* itself), "
         "the day-to-day cost SD, the mean daily peak queue L_2+L_5+L_6 and peak "
         "L_6, and the within-day green-split variation sum|dphi2|.",
         "read": "A positive `vs PI [%]` is the extra cost over the reference that "

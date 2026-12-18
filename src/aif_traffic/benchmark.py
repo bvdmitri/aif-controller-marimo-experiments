@@ -165,7 +165,8 @@ def paper_benchmark_tables(experiments_dir: Path | str = EXPERIMENTS_DIR):
     rows = []
     for c in order:
         r = b.loc[c]
-        rel = None if c == ref else 100 * T._rel_sd(c, 1.0)[0]
+        # PI* is the reference: a dash rather than an empty (NaN) cell.
+        rel = "—" if c == ref else f"{100 * T._rel_sd(c, 1.0)[0]:.1f}"
         rows.append({
             "controller": controller_label(EXPERIMENT_NAMES.get(c, c)),
             "cost [veh-min]": round(float(r.SC)),
